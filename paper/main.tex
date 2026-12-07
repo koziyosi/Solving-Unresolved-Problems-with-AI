@@ -1,0 +1,842 @@
+\documentclass[a4paper,12pt,reqno]{amsart}
+\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.3cm,right=2.3cm]{geometry}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{microtype}
+
+\usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\numberwithin{equation}{section}
+\linespread{1.12}
+\emergencystretch=1.5em
+
+\newcommand{\BW}{\mathrm{(BW)}}
+\newcommand{\ConvA}{\mathrm{(A)}}
+\newcommand{\stripA}{\operatorname{strip}}
+\newcommand{\addA}{\operatorname{unstrip}}
+\newcommand{\Bad}{\operatorname{Bad}}
+\newcommand{\Unused}{\operatorname{Unused}}
+\newcommand{\Surplus}{\operatorname{Surplus}}
+\newcommand{\mult}{\operatorname{mult}}
+
+\title[Resolution of Parity-Separated Partition Conjectures]{Combinatorial and Formally Verified Proofs of Conjectures on Partitions with Parts Separated by Parity}
+
+% Note: Confirm institutional affiliation Policy with your faculty advisor at Hakodate Kosen before formal journal/arXiv submission;
+% if submitting prior to institutional sign-off, swap the \address lines below.
+\author[S. Kojima]{Sora Kojima}
+\address[S. Kojima]{National Institute of Technology, Hakodate College, 14-1 Tokura-cho, Hakodate, Hokkaido 042-8501, Japan}
+% \address[S. Kojima]{Independent Researcher, Hakodate, Hokkaido, Japan}
+\email{24058@hakodate.kosen-ac.jp}
+
+\keywords{Integer partitions, parts separated by parity, parity bias, non-unitary partitions, combinatorial injections, formal verification, Lean 4.}
+\subjclass[2020]{05A17, 05A19, 05A20, 11P81, 68V20.}
+
+\begin{document}
+
+\begin{abstract}
+We resolve all open conjectures and numerical observations posed in Section~10 of the recent paper by Alanazi, Kalita, Mahanta, and Saikia (\texttt{arXiv:2611.38934}) concerning Andrews's partitions with parts separated by parity and their non-unitary analogues. Specifically, we prove:
+(1)~in the Ballantine--Welch convention~$\BW$, $q_{ed}^{ou}(2m) \le p(m)$ for all $m \ge 1$ (confirming and extending Remark~10.2), and consequently $q_{od}^{eu}(n) > q_{ed}^{ou}(n)$ for every even integer $n > 6$ (Conjecture~10.1, Part~1), completing the parity-bias reversal between even and odd $n$;
+(2)~in the Andrews--Bringmann--Jennings-Shaffer convention~$\ConvA$, $q_{ed}^{ou}(n) > q_{od}^{eu}(n)$ for every odd integer $n > 15$ (Conjecture~10.1, Part~2);
+(3)~in convention~$\ConvA$, $q_{eu}^{od}(n) > 5\,q_{od}^{eu}(n)$ for every even integer $n \ge 2$ (Conjecture~10.3, Part~1); and
+(4)~in convention~$\BW$, $p_{ou}^{ed}(n) > 2\,p_{ed}^{ou}(n)$ for $n = 23$ and every integer $n \ge 25$ (Conjecture~10.3, Part~2).
+Our proofs are completely explicit and combinatorial in all asymptotic regimes, combining staircase transfers, stripped-space defect cancellation, gap-free interval tilings, a three-line tree-expansion cancellation identity, residue-separated multi-copy shift injections, and telescoping pigeonhole gap-subtraction maps, supplemented by certified dynamic-programming checks on bounded initial ranges. Every definition, lemma, and theorem has been formalized from first principles and mechanically verified in pure Lean~4 (\texttt{v4.36.0}) with zero external library dependencies and using only the standard axioms of Lean's type theory.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Statement of Results}\label{sec:intro}
+
+A \emph{partition} of a non-negative integer $n$ is a weakly decreasing sequence of positive integers $\lambda = (\lambda_1, \lambda_2, \ldots, \lambda_k)$ summing to $n$; we write $|\lambda| = n$, $\ell(\lambda) = k$ for its length, and $p(n)$ for the number of partitions of $n$ (with $p(0) = 1$). Following George E.~Andrews~\cite{andrews-1,andrews}, a partition is said to have \emph{parts separated by parity} if all parts of one parity are strictly smaller than all parts of the other parity. Writing $e$ and $o$ for even and odd parts, and $u$ and $d$ for unrestricted and distinct parts, respectively, let $P_{yx}^{wz}(n)$ denote the set of partitions of $n$ in which parts of type~$yx$ lie strictly below parts of type~$wz$, and let $p_{yx}^{wz}(n) = |P_{yx}^{wz}(n)|$. As $yx$ and $wz$ range over complementary parities, one obtains eight classical families:
+\[
+P_{eu}^{ou}(n),\quad P_{eu}^{od}(n),\quad P_{ou}^{eu}(n),\quad P_{ou}^{ed}(n),\quad
+P_{ed}^{ou}(n),\quad P_{ed}^{od}(n),\quad P_{od}^{eu}(n),\quad P_{od}^{ed}(n).
+\]
+Following Mahanta, Saikia, and Sarma~\cite{mahanta2023biases} and Alanazi, Kalita, Mahanta, and Saikia~\cite{AKMS2026}, we also consider the \emph{non-unitary} subfamilies $Q_{yx}^{wz}(n) \subseteq P_{yx}^{wz}(n)$ in which parts equal to~$1$ are forbidden (so every part is at least~$2$), with cardinalities $q_{yx}^{wz}(n) = |Q_{yx}^{wz}(n)|$.
+
+Since Andrews's foundational work, the analytic, arithmetic, and combinatorial properties of these eight families have been intensively investigated~\cite{bringmann,Fu,bringmann2024asymptotic,ballantine2024combinatorial,FX,KS,BCC,AKMS2026}. As clarified in~\cite{bringmann2024asymptotic,AKMS2026}, two conventions appear in the literature regarding single-parity partitions:
+\begin{itemize}[leftmargin=2em]
+\item \textbf{Convention $\BW$} (Ballantine--Welch~\cite{ballantine2024combinatorial}; Bringmann--Craig--Nazaroglu~\cite{bringmann2024asymptotic}): partitions whose parts are all of type~$wz$, or all of type~$yx$, are included in $P_{yx}^{wz}(n)$ (and likewise in $Q_{yx}^{wz}(n)$ when all parts are at least~$2$).
+\item \textbf{Convention $\ConvA$} (Andrews~\cite{andrews}; Bringmann--Jennings-Shaffer~\cite{bringmann}; Mahanta--Saikia--Sarma~\cite{mahanta2023biases}): every partition in $P_{yx}^{wz}(n)$ (respectively $Q_{yx}^{wz}(n)$) is required to contain at least one part of the lower class~$yx$, \emph{except} when the subscript is~$eu$, where the even block is permitted to be empty (interpreting~$0$ as an implicit even part). Consequently, $P_{eu}^{oz,\ConvA}(n) = P_{eu}^{oz,\BW}(n)$ and $Q_{eu}^{oz,\ConvA}(n) = Q_{eu}^{oz,\BW}(n)$ for $z \in \{u,d\}$, whereas for the six remaining subscripts $yx \in \{ou, od, ed\}$, partitions consisting solely of upper parts of type~$wz$ are excluded.
+\end{itemize}
+Whenever necessary, we indicate the convention explicitly by a superscript, writing $p_{yx}^{wz,\BW}(n)$, $q_{yx}^{wz,\ConvA}(n)$, and so forth.
+
+Bringmann, Craig, and Nazaroglu~\cite[Theorem~1.1]{bringmann2024asymptotic} established the leading asymptotics of all eight functions $p_{yx}^{wz,\BW}(n)$ as $n \to \infty$, deducing the asymptotic chain
+\[
+p_{ed}^{od}(n) < p_{od}^{ed}(n) < p_{od}^{eu}(n) < p_{eu}^{od}(n) < p_{ed}^{ou}(n) < p_{eu}^{ou}(n) < p_{ou}^{ed}(n) < p_{ou}^{eu}(n)
+\]
+for sufficiently large~$n$ in Convention~$\BW$. Ballantine and Welch~\cite{ballantine2024combinatorial} and Fan and Xia~\cite{FX} subsequently supplied explicit injective proofs with sharp thresholds for most of these comparisons; see also Keith and Sagan~\cite{KS}.
+
+Very recently, Alanazi, Kalita, Mahanta, and Saikia~\cite{AKMS2026} initiated a systematic combinatorial study of inequalities and parity biases across both unitary and non-unitary parity-separated families under Conventions~$\BW$ and~$\ConvA$. Among their main theorems, they proved:
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+\item $q_{od}^{eu}(n) \le q_{eu}^{od}(n)$ for all $n \ge 1$ in both conventions~\cite[Theorem~1.7]{AKMS2026};
+\item in Convention~$\BW$, $q_{ed}^{ou}(n) > q_{od}^{eu}(n)$ for every odd $n > 7$~\cite[Theorem~1.11]{AKMS2026}; and
+\item in Convention~$\ConvA$, $p_{ou}^{ed}(n) > 2\,p_{ed}^{ou}(n)$ for every $n \ge 3$~\cite[Theorem~1.12]{AKMS2026}.
+\end{enumerate}
+As they observed in~\cite[Remark~8.1]{AKMS2026}, natural $\pm 1$ parity-swapping maps from $Q_{ed}^{ou}(n)$ to $Q_{od}^{eu}(n)$ for even~$n$ break down whenever a partition contains the smallest even part~$2$, because $2 - 1 = 1$ is forbidden in non-unitary families. Similarly, passing from Convention~$\BW$ to Convention~$\ConvA$ for odd~$n$ subtracts $p_o(n) - p_o(n-1)$ pure odd non-unitary partitions from $Q_{ed}^{ou}(n)$, destroying the margin of~\cite[Theorem~1.11]{AKMS2026} at $n \in \{9,11,15\}$, while the asymptotic ratio limits~\cite[Proposition~10.5]{AKMS2026} are ineffective and do not yield explicit thresholds for quantitative comparisons. In Section~10 of~\cite{AKMS2026}, the authors formulated two two-part conjectures (Conjectures~10.1 and~10.3, verified numerically up to $n = 400$) together with a stronger structural bound in Remark~10.2.
+
+In this paper, we resolve \emph{all} of the conjectures and remarks in Section~10 of~\cite{AKMS2026}. Our five main theorems are as follows.
+
+\begin{theorem}[Resolving Remark~10.2 of~\cite{AKMS2026}]\label{thm:remark10_2}
+In Convention~$\BW$, for every integer $m \ge 1$,
+\begin{equation}\label{eq:rem10_2}
+q_{ed}^{ou,\BW}(2m) \;\le\; p(m),
+\end{equation}
+with equality for $m \in \{1,3\}$ and strict inequality for $m = 2$ and all $m \ge 4$.
+\end{theorem}
+
+\begin{theorem}[Resolving Conjecture~10.1, Part~1 of~\cite{AKMS2026}]\label{thm:conj10_1_1}
+In Convention~$\BW$, for every even integer $n > 6$,
+\begin{equation}\label{eq:conj10_1_1}
+q_{od}^{eu,\BW}(n) \;>\; q_{ed}^{ou,\BW}(n).
+\end{equation}
+The threshold $n > 6$ is sharp, as $q_{od}^{eu,\BW}(6) = q_{ed}^{ou,\BW}(6) = 3$.
+\end{theorem}
+
+Combined with~\cite[Theorem~1.11]{AKMS2026}, Theorem~\ref{thm:conj10_1_1} establishes a complete \emph{alternating parity bias} between $Q_{od}^{eu,\BW}(n)$ and $Q_{ed}^{ou,\BW}(n)$ for all $n \ge 8$: odd~$n$ strictly favor distinct even lower parts, whereas even~$n$ strictly favor distinct odd lower parts.
+
+\begin{theorem}[Resolving Conjecture~10.1, Part~2 of~\cite{AKMS2026}]\label{thm:conj10_1_2}
+In Convention~$\ConvA$, for every odd integer $n > 15$,
+\begin{equation}\label{eq:conj10_1_2}
+q_{ed}^{ou,\ConvA}(n) \;>\; q_{od}^{eu,\ConvA}(n).
+\end{equation}
+The threshold $n > 15$ is sharp, as $q_{ed}^{ou,\ConvA}(15) = 7 < 8 = q_{od}^{eu,\ConvA}(15)$ (and equality holds at $n = 5, 9, 11$).
+\end{theorem}
+
+\begin{theorem}[Resolving Conjecture~10.3, Part~1 of~\cite{AKMS2026}]\label{thm:conj10_3_1}
+In Convention~$\ConvA$, for every even integer $n \ge 2$,
+\begin{equation}\label{eq:conj10_3_1}
+q_{eu}^{od,\ConvA}(n) \;>\; 5\,q_{od}^{eu,\ConvA}(n).
+\end{equation}
+The multiplier~$5$ is sharp over all even $n \ge 2$, since at $n = 8$ we have $q_{eu}^{od,\ConvA}(8) = 6$ and $q_{od}^{eu,\ConvA}(8) = 1$.
+\end{theorem}
+
+\begin{theorem}[Resolving Conjecture~10.3, Part~2 of~\cite{AKMS2026}]\label{thm:conj10_3_2}
+In Convention~$\BW$, for $n = 23$ and for every integer $n \ge 25$,
+\begin{equation}\label{eq:conj10_3_2}
+p_{ou}^{ed,\BW}(n) \;>\; 2\,p_{ed}^{ou,\BW}(n).
+\end{equation}
+The range is completely sharp: the inequality fails for every $1 \le n \le 22$ and at $n = 24$, where $p_{ou}^{ed,\BW}(24) = 320 < 322 = 2\,p_{ed}^{ou,\BW}(24)$.
+\end{theorem}
+
+Table~\ref{tab:boundary} displays the boundary values illustrating the sharpness of Theorems~\ref{thm:remark10_2}--\ref{thm:conj10_3_2}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Boundary and small-value counts illustrating the sharpness of Theorems~\ref{thm:remark10_2}--\ref{thm:conj10_3_2}.}\label{tab:boundary}
+\begin{tabular}{@{}ccccccccc@{}}
+\toprule
+\multicolumn{9}{c}{\textbf{Even $n$: Theorems~\ref{thm:remark10_2}, \ref{thm:conj10_1_1}, and \ref{thm:conj10_3_1}}} \\
+\midrule
+$n$ & $2$ & $4$ & $6$ & $8$ & $10$ & $12$ & $14$ & $16$ \\
+$q_{ed}^{ou,\BW}(n)$ & $1$ & $1$ & $3$ & $4$ & $6$ & $9$ & $13$ & $17$ \\
+$p(n/2)$ & $1$ & $2$ & $3$ & $5$ & $7$ & $11$ & $15$ & $22$ \\
+$q_{od}^{eu,\BW}(n)$ & $1$ & $2$ & $3$ & $6$ & $8$ & $13$ & $18$ & $26$ \\
+$q_{eu}^{od,\ConvA}(n)$ & $1$ & $2$ & $3$ & $6$ & $9$ & $15$ & $21$ & $32$ \\
+$5\,q_{od}^{eu,\ConvA}(n)$ & $0$ & $0$ & $0$ & $5$ & $5$ & $10$ & $15$ & $20$ \\
+\midrule
+\multicolumn{9}{c}{\textbf{Odd $n$ in Convention~$\ConvA$: Theorem~\ref{thm:conj10_1_2}}} \\
+\midrule
+$n$ & $9$ & $11$ & $13$ & $15$ & $17$ & $19$ & $21$ & $23$ \\
+$q_{ed}^{ou,\ConvA}(n)$ & $2$ & $4$ & $5$ & $7$ & $11$ & $15$ & $20$ & $28$ \\
+$q_{od}^{eu,\ConvA}(n)$ & $2$ & $4$ & $4$ & $8$ & $9$ & $14$ & $17$ & $26$ \\
+\midrule
+\multicolumn{9}{c}{\textbf{Unitary families in Convention~$\BW$: Theorem~\ref{thm:conj10_3_2}}} \\
+\midrule
+$n$ & $20$ & $21$ & $22$ & $23$ & $24$ & $25$ & $26$ & $27$ \\
+$p_{ou}^{ed,\BW}(n)$ & $162$ & $190$ & $230$ & $266$ & $320$ & $371$ & $440$ & $508$ \\
+$2\,p_{ed}^{ou,\BW}(n)$ & $174$ & $192$ & $236$ & $264$ & $322$ & $356$ & $434$ & $480$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Overview of Combinatorial Techniques and Formal Verification}
+Rather than attempting direct $\pm 1$ parity swaps on raw partitions---which collide with the forbidden part~$1$ in $Q_{yx}^{wz}(n)$---we pass to \emph{halved and staircase-stripped coordinate spaces}:
+\begin{enumerate}[label=\arabic*.,leftmargin=2em]
+\item \emph{Direct halving-and-staircase compression into $P(m)$} (Sections~\ref{sec:conj10_1_1} and~\ref{sec:conj10_3_1}). For even $n = 2m$, the parity constraint forces the number of odd parts in any $\lambda \in Q_{ed}^{ou,\BW}(2m)$ or $Q_{od}^{eu,\ConvA}(2m)$ to be even, say $2r$. Halving even parts via $e_i = 2a_i$ and writing odd parts as $o_j = 2b_j + 1$, then stripping the strict staircase from the distinct block and the separation floor from the upper block, compresses the weight by quadratic terms in $(r, \ell)$. In Section~\ref{sec:conj10_1_1}, we re-inject this compressed weight into the largest part and $r$ trailing ones, encoding $(r, \ell)$ uniquely via $r = \min(\lfloor L/3\rfloor, \mult_1(\mu))$. In Section~\ref{sec:conj10_3_1}, we exploit the larger quadratic surplus $2r(\ell + r) - (\ell + 2r)$ to embed \emph{four} copies $(l, c) \in Q_{od}^{eu,\ConvA}(2m) \times \{0,1,2,3\}$ simultaneously into $P(m) \setminus \{(m)\}$ for all $m \ge 22$ by encoding both $r$ and the color $c \in \{0,1,2,3\}$ into the multiplicity $k = 4(r-1) + c$ of~$1$.
+\item \emph{Defect-cancellation bijections, gap-free tilings, and telescoping pigeonhole maps} (Section~\ref{sec:conj10_1_2}). For odd $n = 2m+1$ in Convention~$\ConvA$, we construct a primary injection $\varphi_{\mathrm{main}} \colon \mathcal{O}(m) \setminus \Bad(m) \hookrightarrow \mathcal{E}(m) \setminus \Unused(m)$ between the stripped spaces of $Q_{od}^{eu,\ConvA}(2m+1)$ and $Q_{ed}^{ou,\ConvA}(2m+1)$. This cancels almost all partitions and reduces \eqref{eq:conj10_1_2} to proving $|\Bad(m)| < |\Unused(m)|$, where $\Bad(m)$ consists simply of odd-length partitions of~$m$ with a unique smallest part! For $m \ge 188$, we embed $\Bad(m)$ strictly into $\Unused(m)$ by partitioning the top-gap parameter $D = l_1 - l_2$ into direct shifts, an infinite gap-free interval tiling indexed by $s = \lfloor(D + 3u + 1)/(2u + 2)\rfloor \ge 2$, and eight sporadic $(u, D)$ classes handled via a telescoping pigeonhole gap-subtraction operator.
+\item \emph{Staircase series reductions and a three-line tree-expansion lemma} (Section~\ref{sec:conj10_3_2}). For Theorem~\ref{thm:conj10_3_2}, exact odd-staircase decompositions expand $p_{ou}^{ed,\BW}(n)$ and $p_{ed}^{ou,\BW}(n)$ into sums of length-bounded odd partition functions $p_o^{(\ge s)}(n - s^2)$ and non-unitary odd partition functions $q_o^{(\ge s)}(n - s^2)$, $q_o^{(\ge s)}(n - 2 - s^2)$. A three-line tree-expansion inequality $q_o^{(\ge r)}(x) \le q_o^{(\ge r)}(x-2) + q_o^{(\ge r-1)}(x-3)$, iterated five times inside $p_o^{(\ge s)}(m) = \sum_{j=0}^m q_o^{(\ge s-j)}(m-j)$, cancels \emph{every} term with $s \ge 2$ uniformly for all~$n$ and leaves ten explicit surplus terms $\sum_{s=2}^{11} p_o(n - c_s)$. For $n \ge 820$, these ten terms strictly absorb the seven remaining $s \in \{0,1\}$ debt terms via a length-mod-$3$ three-to-one shift map on long partitions and seven one-to-one pigeonhole gap-subtraction injections on bounded-length partitions.
+\end{enumerate}
+
+To guarantee absolute mathematical certainty across all case splits and finite threshold verifications ($1 \le m \le 21$ in Theorem~\ref{thm:conj10_3_1}, $8 \le m \le 187$ in Theorem~\ref{thm:conj10_1_2}, and $n \in \{23, 25, \ldots, 819\}$ in Theorem~\ref{thm:conj10_3_2}), we formalized the entire development in pure Lean~4 (\texttt{v4.36.0})~\cite{moura2021lean} without \texttt{Mathlib} or any external dependencies; see Section~\ref{sec:lean} for the architecture and axiom audit.
+
+\subsection*{Human and AI Disclosure}
+Following the transparent disclosure practice of Alanazi, Kalita, Mahanta, and Saikia~\cite[Section~1]{AKMS2026}, we disclose in full the respective roles of human direction and artificial intelligence in this work:
+\begin{itemize}[leftmargin=2em]
+\item \emph{Scope of AI generation.} The combinatorial proof architectures, explicit injections and left inverses, auxiliary lemmas, all $13{,}608$ lines of pure Lean~4 formal proof code and binary-tree dynamic-programming certificates, and the \LaTeX{} exposition of this manuscript were generated by agentic large language model systems (including Antigravity, powered by Google DeepMind's Gemini~4 Carbon model, for specification auditing, literature verification, and manuscript drafting).
+% If a specific additional model (e.g., Claude / ChatGPT) generated the Lean 4 repository, you may append its name in the parenthetical above.
+\item \emph{Human role and verification.} The author selected the open conjectures from~\cite{AKMS2026}, directed and orchestrated the AI proof-search and formalization workflow, audited the formal Lean~4 definitions against the conventions and numerical tables of~\cite{AKMS2026}, independently executed the standalone Lean~4 kernel builds and axiom audits (\texttt{lake build} and \texttt{lake env lean Verify.lean}), and takes full responsibility for the submission and public release of this work.
+\item \emph{Soundness guarantee.} Because unverified natural-language mathematical arguments produced by AI systems can harbor subtle edge-case errors, no mathematical claim in this paper relies on unverified prose: every theorem, lemma, case analysis, and finite computation has been mechanically checked from first principles inside the logical kernel of Lean~4 (\texttt{v4.36.0}) using only Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}).
+\end{itemize}
+
+\section{Proofs of Theorems~\ref{thm:remark10_2} and~\ref{thm:conj10_1_1}}\label{sec:conj10_1_1}
+
+Throughout this section we work in Convention~$\BW$. Let $m \ge 1$. We first establish a general staircase-stripping bijection on strictly decreasing sequences of positive integers.
+
+For a sequence $a = (a_1, \ldots, a_\ell)$ of length $\ell \ge 0$, define $\stripA(a)$ and $\addA(w)$ of length~$\ell$ by
+\begin{align}
+\stripA(a)_i &:= a_i - (\ell - i), & 1 &\le i \le \ell,\label{eq:stripA}\\
+\addA(w)_i &:= w_i + (\ell - i), & 1 &\le i \le \ell.\label{eq:addA}
+\end{align}
+
+\begin{lemma}\label{lem:stripA}
+If $a = (a_1, \ldots, a_\ell)$ satisfies $a_1 > a_2 > \cdots > a_\ell \ge 1$, then $w = \stripA(a)$ is weakly decreasing with $w_1 \ge \cdots \ge w_\ell \ge 1$, $\addA(\stripA(a)) = a$, and
+\[
+\sum_{i=1}^\ell w_i + \frac{\ell(\ell-1)}{2} \;=\; \sum_{i=1}^\ell a_i.
+\]
+Moreover, if $\ell \ge 1$, then $a_1 \ge \ell$ and every part of $\stripA(a)$ is at most $a_1 - (\ell - 1)$.
+\end{lemma}
+
+\begin{proof}
+For $1 \le i < \ell$, $a_i > a_{i+1}$ implies $a_i \ge a_{i+1} + 1$, whence $w_i - w_{i+1} = (a_i - a_{i+1}) - 1 \ge 0$. Since $w_\ell = a_\ell \ge 1$, it follows that $w_1 \ge \cdots \ge w_\ell \ge 1$, and in particular $a_1 = w_1 + (\ell - 1) \ge \ell$. Summing $w_i = a_i - (\ell - i)$ over $1 \le i \le \ell$ yields the sum identity, and adding $\ell - i$ back recovers $a_i$ termwise.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:remark10_2}]
+Let $m \ge 1$. We construct an explicit injection $\Psi \colon Q_{ed}^{ou,\BW}(2m) \hookrightarrow P(m)$ together with an explicit left inverse $\Psi^{-1}$.
+
+Let $\lambda \in Q_{ed}^{ou,\BW}(2m)$. Because all odd parts of $\lambda$ lie strictly above all even parts, $\lambda$ decomposes uniquely as the concatenation $\lambda = (o_1, \ldots, o_k, e_1, \ldots, e_\ell)$, where $o_1 \ge \cdots \ge o_k \ge 3$ are odd ($k \ge 0$), $e_1 > \cdots > e_\ell \ge 2$ are distinct and even ($\ell \ge 0$), and $o_k > e_1$ whenever $k, \ell \ge 1$. Since $\sum_{j=1}^k o_j + \sum_{i=1}^\ell e_i = 2m$ and $\sum e_i$ is even, $k$ must be even; write $k = 2r$ with $r \ge 0$.
+
+Set $a_i = e_i / 2$ for $1 \le i \le \ell$ and $b_j = (o_j - 1)/2$ for $1 \le j \le 2r$. Then $a_1 > \cdots > a_\ell \ge 1$, $b_1 \ge \cdots \ge b_{2r} \ge 1$, and
+\begin{equation}\label{eq:ab_sum}
+\sum_{i=1}^\ell a_i + \sum_{j=1}^{2r} b_j + r \;=\; m.
+\end{equation}
+Since $m \ge 1$, we cannot have $r = \ell = 0$. Furthermore, we claim that $b_j \ge \max(1, \ell)$ for all $1 \le j \le 2r$: this is immediate if $\ell = 0$, while if $\ell \ge 1$ then $o_j > e_1 \implies 2b_j + 1 > 2a_1 \implies b_j \ge a_1 \ge \ell$ by Lemma~\ref{lem:stripA}. Consequently, writing $\tilde{\ell} = \max(0, \ell - 1)$ (note that $\ell - 1$ in natural-number truncated subtraction equals $\tilde{\ell}$), the sequence
+\[
+w \;=\; (w_1, \ldots, w_{2r+\ell}) \;:=\; \big(b_1 - \tilde{\ell},\ \ldots,\ b_{2r} - \tilde{\ell}\big) \;\Vert\; \stripA(a)
+\]
+has length $2r + \ell \ge 1$, all entries at least~$1$, and is weakly decreasing: indeed, when $\ell \ge 1$ and $r \ge 1$, we have $b_{2r} - (\ell - 1) \ge a_1 - (\ell - 1) = \stripA(a)_1$. By Lemma~\ref{lem:stripA} and \eqref{eq:ab_sum},
+\begin{equation}\label{eq:w_sum}
+\sum_{t=1}^{2r+\ell} w_t + 2r\,\tilde{\ell} + \frac{\ell(\ell-1)}{2} + r \;=\; m.
+\end{equation}
+
+Define the head-adjustment quantity
+\begin{equation}\label{eq:delta_def}
+\delta(r, \ell) \;:=\;
+\begin{cases}
+0, & \text{if } \ell \in \{0, 1\},\\
+2r + 1, & \text{if } \ell = 2,\\
+\dfrac{\ell(\ell-3)}{2} + 2(\ell - 2)r, & \text{if } \ell \ge 3,
+\end{cases}
+\end{equation}
+and define $\Psi(\lambda)$ by
+\begin{equation}\label{eq:psi_def}
+\Psi(\lambda) \;:=\;
+\begin{cases}
+\big(w_1 + \delta(r,\ell),\ w_2,\ \ldots,\ w_{2r+\ell},\ \underbrace{1, \ldots, 1}_{r}\big), & \text{if } \ell < 3,\\[2ex]
+\big(w_1 + 1 + \delta(r,\ell),\ w_2 + 1,\ \ldots,\ w_{2r+\ell} + 1,\ \underbrace{1, \ldots, 1}_{r}\big), & \text{if } \ell \ge 3.
+\end{cases}
+\end{equation}
+
+\emph{Well-definedness.} Since $w_1 \ge \cdots \ge w_{2r+\ell} \ge 1$ and $\delta(r, \ell) \ge 0$, the sequence $\Psi(\lambda)$ is weakly decreasing and all of its parts are positive integers. Let us verify $|\Psi(\lambda)| = m$:
+\begin{itemize}[leftmargin=1.8em]
+\item If $\ell \in \{0,1\}$, then $\tilde{\ell} = 0$, $\ell(\ell-1)/2 = 0$, and $\delta(r,\ell) = 0$, so $|\Psi(\lambda)| = \sum w_t + r = m$ by \eqref{eq:w_sum}.
+\item If $\ell = 2$, then $\tilde{\ell} = 1$, $\ell(\ell-1)/2 = 1$, and $\delta(r,2) = 2r + 1$, so $|\Psi(\lambda)| = \sum w_t + (2r + 1) + r = m$.
+\item If $\ell \ge 3$, every entry of $w$ is incremented by~$1$ (adding $2r + \ell$ in total), so
+\[
+|\Psi(\lambda)| \;=\; \sum_{t=1}^{2r+\ell} w_t + (2r + \ell) + \frac{\ell(\ell-3)}{2} + 2(\ell - 2)r + r \;=\; \sum_{t=1}^{2r+\ell} w_t + 2r(\ell - 1) + \frac{\ell(\ell-1)}{2} + r \;=\; m.
+\]
+\end{itemize}
+Hence $\Psi(\lambda) \in P(m)$. Note also that $\ell(\Psi(\lambda)) = 3r + \ell$.
+
+\emph{Injectivity via an explicit left inverse.} Let $\mu = \Psi(\lambda) \in P(m)$, let $L = \ell(\mu) = 3r + \ell$, and let $\mult_1(\mu)$ denote the number of parts of $\mu$ equal to~$1$. We claim that
+\begin{equation}\label{eq:recover_r}
+r \;=\; \min\!\big(\lfloor L/3 \rfloor,\ \mult_1(\mu)\big).
+\end{equation}
+Indeed:
+\begin{itemize}[leftmargin=1.8em]
+\item If $\ell < 3$, then $\lfloor L/3 \rfloor = r + \lfloor \ell/3 \rfloor = r$, while $\mu$ ends with $r$ ones, so $\mult_1(\mu) \ge r$. Hence $\min(\lfloor L/3 \rfloor, \mult_1(\mu)) = r$.
+\item If $\ell \ge 3$, then every one of the first $2r + \ell$ parts of $\mu$ is at least $w_t + 1 \ge 2$, so $\mult_1(\mu) = r$, while $\lfloor L/3 \rfloor = r + \lfloor \ell/3 \rfloor \ge r + 1 > r$. Again $\min(\lfloor L/3 \rfloor, \mult_1(\mu)) = r$.
+\end{itemize}
+Once $r$ is recovered from $\mu$ via \eqref{eq:recover_r}, we recover $\ell = L - 3r$ and $\delta(r, \ell)$. Deleting the trailing $r$ parts of $\mu$, subtracting $\delta(r, \ell)$ from the first part, and (if $\ell \ge 3$) subtracting~$1$ from each of the remaining $2r + \ell$ parts uniquely recovers $w$. Splitting $w$ into its prefix of length $2r$ (to which we add $\tilde{\ell}$) and its suffix of length $\ell$ (to which we apply $\addA$) recovers $b$ and $a$, and hence $\lambda$. Thus $\Psi$ is injective, proving $q_{ed}^{ou,\BW}(2m) \le p(m)$ for all $m \ge 1$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:conj10_1_1}]
+Let $n = 2m$ be an even integer with $n > 6$, so $m \ge 4$. Doubling every part defines an injection $\mu = (\mu_1, \ldots, \mu_t) \mapsto 2\mu := (2\mu_1, \ldots, 2\mu_t)$ from $P(m)$ into $Q_{od}^{eu,\BW}(2m)$, because pure even partitions with all parts at least~$2$ belong to $Q_{od}^{eu,\BW}(2m)$ in Convention~$\BW$. Moreover, for $m \ge 4$, the two-part odd partition $\omega_m := (2m - 3, 3)$ has distinct odd parts $2m - 3 \ge 5 > 3 \ge 2$ summing to $2m$, so $\omega_m \in Q_{od}^{eu,\BW}(2m)$, while $\omega_m$ is not in the image of $\mu \mapsto 2\mu$ since its parts are odd. Therefore $p(m) < q_{od}^{eu,\BW}(2m)$ for all $m \ge 4$. Combining this with Theorem~\ref{thm:remark10_2} yields
+\[
+q_{ed}^{ou,\BW}(2m) \;\le\; p(m) \;<\; q_{od}^{eu,\BW}(2m) \qquad \text{for all } m \ge 4,
+\]
+which is \eqref{eq:conj10_1_1}.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:conj10_3_1}}\label{sec:conj10_3_1}
+
+Throughout this section we work in Convention~$\ConvA$ and write $n = 2m$ with $m \ge 1$. Recall that $Q_{eu}^{od,\ConvA}(2m) = Q_{eu}^{od,\BW}(2m)$, whereas every $\lambda \in Q_{od}^{eu,\ConvA}(2m)$ must contain at least one odd part. Following~\cite[Remark~10.4]{AKMS2026}, we break the proof into two inequalities:
+\begin{align}
+q_{od}^{eu,\ConvA}(2m) + p(m) &\;\le\; q_{eu}^{od,\ConvA}(2m) && \text{for all } m \ge 1,\label{eq:10_3_1_step1}\\
+4\,q_{od}^{eu,\ConvA}(2m) &\;<\; p(m) && \text{for all } m \ge 1.\label{eq:10_3_1_step2}
+\end{align}
+
+\begin{lemma}\label{lem:10_3_1_step1}
+Inequality~\eqref{eq:10_3_1_step1} holds for every integer $m \ge 1$.
+\end{lemma}
+
+\begin{proof}
+Let $\phi_{1.7} \colon Q_{od}^{eu,\ConvA}(2m) \to Q_{eu}^{od,\ConvA}(2m)$ be the odd-staircase transfer map of~\cite[Theorem~1.7]{AKMS2026}: if $\lambda \in Q_{od}^{eu,\ConvA}(2m)$ has no even parts, set $\phi_{1.7}(\lambda) = \lambda$; if $\lambda = (e_1, \ldots, e_\ell, o_1, \ldots, o_k)$ has $\ell \ge 1$ even parts and $k \ge 1$ odd parts, set $s = \min(\ell, k) \ge 1$ and
+\begin{multline*}
+\phi_{1.7}(\lambda) \;:=\; \big(e_1 + (2s-1),\ \ldots,\ e_s + 1,\ o_1,\ \ldots,\ o_{k-s},\\
+e_{s+1},\ \ldots,\ e_\ell,\ o_{k-s+1} - (2s-1),\ \ldots,\ o_k - 1\big).
+\end{multline*}
+By~\cite[Lemma~2.1]{AKMS2026} (and direct verification of its left inverse), $\phi_{1.7}$ is injective into $Q_{eu}^{od,\ConvA}(2m)$. Crucially, because $k \ge 1$ for every $\lambda \in Q_{od}^{eu,\ConvA}(2m)$, $\phi_{1.7}(\lambda)$ always contains at least one odd part (either $\lambda$ itself is pure odd, or $e_1 + (2s-1)$ is odd). On the other hand, the doubling map $\mu \mapsto 2\mu$ embeds $P(m)$ injectively into $Q_{eu}^{od,\ConvA}(2m)$ as pure even partitions. Since pure even partitions contain no odd parts, the images of $\phi_{1.7}$ and $\mu \mapsto 2\mu$ are disjoint subsets of $Q_{eu}^{od,\ConvA}(2m)$, yielding \eqref{eq:10_3_1_step1}.
+\end{proof}
+
+Next we parametrize $Q_{od}^{eu,\ConvA}(2m)$ by stripped pairs.
+
+\begin{lemma}[Stripping bijection for $Q_{od}^{eu,\ConvA}(2m)$]\label{lem:strip_qodeuA}
+Let $m \ge 1$. Every partition $\lambda = (e_1, \ldots, e_\ell, o_1, \ldots, o_k)$ in $Q_{od}^{eu,\ConvA}(2m)$ has an even, positive number of odd parts $k = 2r$ ($r \ge 1$). Setting $a_i = e_i / 2$ ($1 \le i \le \ell$), $b_j = (o_j - 1)/2$ ($1 \le j \le 2r$), and
+\[
+w \;:=\; \big(a_1 - 2r,\ \ldots,\ a_\ell - 2r\big) \;\Vert\; \stripA(b)
+\]
+establishes a bijection $\lambda \mapsto (r, w)$ between $Q_{od}^{eu,\ConvA}(2m)$ and the set of pairs $(r, w)$ where $r \ge 1$ is an integer and $w = (w_1, \ldots, w_M)$ is a weakly decreasing sequence of positive integers of length $M = \ell + 2r \ge 2r$ satisfying
+\begin{equation}\label{eq:strip_qodeuA_sum}
+\sum_{t=1}^{M} w_t + 2r(M - r) \;=\; m.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Since $o_1 > \cdots > o_{2r} \ge 3$ are odd, $b_1 > \cdots > b_{2r} \ge 1$, so Lemma~\ref{lem:stripA} implies $b_1 \ge 2r$, $\stripA(b)_1 = b_1 - (2r - 1)$, and $\sum \stripA(b)_j + r(2r - 1) = \sum b_j$. For every $1 \le i \le \ell$, $e_i > o_1$ implies $2a_i > 2b_1 + 1$, so $a_i \ge b_1 + 1 \ge 2r + 1$. Thus $a_i - 2r \ge 1$ and $a_\ell - 2r \ge b_1 - (2r - 1) = \stripA(b)_1$, showing that $w$ is weakly decreasing with positive entries. Moreover,
+\[
+\sum_{t=1}^{M} w_t \;=\; \sum_{i=1}^\ell a_i - 2r\ell + \sum_{j=1}^{2r} b_j - r(2r - 1) \;=\; (m - r) - 2r\ell - 2r^2 + r \;=\; m - 2r(\ell + r).
+\]
+Conversely, given $(r, w)$ satisfying these conditions, setting $\ell = M - 2r$, $a_i = w_i + 2r$ ($1 \le i \le \ell$), and $b = \addA(w_{\ell+1}, \ldots, w_M)$ uniquely reconstructs $\lambda$.
+\end{proof}
+
+\begin{proposition}\label{prop:four_copy}
+For every integer $m \ge 22$, we have $4\,q_{od}^{eu,\ConvA}(2m) < p(m)$.
+\end{proposition}
+
+\begin{proof}
+Let $m \ge 22$. We construct an explicit injection $\Psi_4 \colon Q_{od}^{eu,\ConvA}(2m) \times \{0,1,2,3\} \hookrightarrow P(m) \setminus \{(m)\}$. Given $(\lambda, c)$ with $\lambda \in Q_{od}^{eu,\ConvA}(2m)$ and $c \in \{0,1,2,3\}$, let $(r, w)$ be the stripped pair of Lemma~\ref{lem:strip_qodeuA}, with $M = \ell(w) = \ell + 2r$. For any weakly decreasing positive integer list $u = (u_1, \ldots, u_s)$ with $\sum_{i=1}^s u_i + s \le m$, denote by
+\[
+\mathcal{P}_m(u) \;:=\; \big(u_1 + 1,\ \ldots,\ u_s + 1,\ \underbrace{1, \ldots, 1}_{m - s - \sum u_i}\big) \;\in\; P(m)
+\]
+the unique partition of~$m$ whose parts $\ge 2$ are $u_1 + 1, \ldots, u_s + 1$. Note that recovering $u$ from $\mu = \mathcal{P}_m(u)$ is canonical: $s = \ell(\mu) - \mult_1(\mu)$ and $u_i = \mu_i - 1$ for $1 \le i \le s$.
+
+\smallskip
+\noindent\textbf{Case 1: $M \ge 5$.} Put $D_1 := (2r - 1)\ell + 2r(r - 1)$ and $k := 4(r - 1) + c$. Observe that
+\[
+M + D_1 \;=\; (\ell + 2r) + (2r - 1)\ell + 2r(r - 1) \;=\; 2r(\ell + r) \;=\; 2r(M - r).
+\]
+Furthermore, $k \le D_1$: indeed, for $r = 1$ we have $\ell = M - 2 \ge 3$, so $k = c \le 3 \le \ell = D_1$; for $r = 2$ we have $\ell = M - 4 \ge 1$, so $k = 4 + c \le 7 = 3 \cdot 1 + 4 \le 3\ell + 4 = D_1$; and for $r \ge 3$ we have $4(r-1) + 3 \le 6(r-1) \le 2r(r-1) \le D_1$. We define
+\[
+\Psi_4(\lambda, c) \;:=\; \big(w_1 + 1 + (D_1 - k),\ w_2 + 1,\ \ldots,\ w_M + 1,\ \underbrace{1, \ldots, 1}_{k}\big).
+\]
+Every one of the first $M$ parts is at least~$2$, and by \eqref{eq:strip_qodeuA_sum} the total sum is $\sum w_t + M + (D_1 - k) + k = \sum w_t + 2r(M - r) = m$. Thus $\Psi_4(\lambda, c) \in P(m)$, has length $M + k \ge 5 > 1$ (so $\Psi_4(\lambda, c) \ne (m)$), and has exactly $M \ge 5$ parts $\ge 2$ and $\mult_1(\Psi_4(\lambda, c)) = k$.
+
+\smallskip
+\noindent\textbf{Case 2: $M \le 4$.} Since $M = \ell + 2r \ge 2r$ and $r \ge 1$, only four pairs $(r, M)$ can occur: $(1,2)$, $(1,3)$, $(1,4)$, and $(2,4)$. Let $d := w_1 - w_2 \ge 0$. In each case we define $\Psi_4(\lambda, c) = \mathcal{P}_m(u)$ with $\ell(u) \le 4$ (so the number of parts $\ge 2$ in the image is $\ell(u) \le 4$, ensuring complete disjointness from Case~1!). Using $m \ge 22$, one checks directly that $\sum u_i + \ell(u) \le m$ and $\Psi_4(\lambda, c) \ne (m)$ in every subcase below:
+\begin{itemize}[leftmargin=1.8em]
+\item $(r, M) = (1, 2)$, $w = (w_1, w_2)$ with $w_1 + w_2 + 2 = m$:
+  \begin{itemize}[leftmargin=1.4em]
+  \item If $c \le d$, set $u = (w_2 + c, w_2)$ ($\ell(u) = 2$, $u_1 - u_2 = c \in \{0,1,2,3\}$).
+  \item If $c > d$ (which forces $d \le 2$ and $2w_2 + d + 2 = m$, so $d \equiv m \pmod 2$ is determined by~$m$ except between $d=0$ and $d=2$ when $m$ is even and $c=3$):
+    \begin{itemize}[leftmargin=1.2em]
+    \item For even $m$: map $(c=1, d=0) \mapsto u = ()$ (i.e.\ $(1^m)$); $(c=2, d=0) \mapsto u = (m-2)$; $(c=3, d=0) \mapsto u = (m-3)$; and $(c=3, d=2) \mapsto u = (m-4)$.
+    \item For odd $m$ (here $c > d \ge 1$ forces $d = 1$ and $c \in \{2,3\}$): map $(c=2, d=1) \mapsto u = ()$ and $(c=3, d=1) \mapsto u = (m-2)$.
+    \end{itemize}
+  \end{itemize}
+\item $(r, M) = (1, 3)$, $w = (w_1, w_2, w_3)$ with $w_1 + w_2 + w_3 + 4 = m$:
+  \begin{itemize}[leftmargin=1.4em]
+  \item If $c \le d + 1$, set $u = (w_2 + c, w_2, w_3)$ ($\ell(u) = 3$, $u_1 - u_2 = c \in \{0,1,2,3\}$; note $w_2 + c + w_2 + w_3 + 3 \le w_1 + 1 + w_2 + w_3 + 3 = m$).
+  \item If $c > d + 1$ (so $(c, d) \in \{(2,0), (3,0), (3,1)\}$), set $u = (w_3 + c', w_3)$ ($\ell(u) = 2$) where $c' = 4, 5, 6$ for $(c,d) = (2,0), (3,0), (3,1)$, respectively.
+  \end{itemize}
+\item $(r, M) = (1, 4)$, $w = (w_1, w_2, w_3, w_4)$ with $w_1 + w_2 + w_3 + w_4 + 6 = m$:
+  \begin{itemize}[leftmargin=1.4em]
+  \item If $c \le d + 2$, set $u = (w_2 + c, w_2, w_3, w_4)$ ($\ell(u) = 4$, $u_1 - u_2 = c \in \{0,1,2,3\}$).
+  \item If $c > d + 2$ (which forces $c = 3$ and $d = 0$), set $u = (w_3 + 4, w_3, w_4)$ ($\ell(u) = 3$, $u_1 - u_2 = 4$).
+  \end{itemize}
+\item $(r, M) = (2, 4)$, $w = (w_1, w_2, w_3, w_4)$ with $w_1 + w_2 + w_3 + w_4 + 8 = m$:
+  \begin{itemize}[leftmargin=1.4em]
+  \item If $c \le d$, set $u = (w_2 + c + 4, w_2, w_3, w_4)$ ($\ell(u) = 4$, $u_1 - u_2 = c + 4 \in \{4,5,6,7\}$).
+  \item If $c > d$ (so $(c, d) \in \{(1,0), (2,0), (2,1), (3,0), (3,1), (3,2)\}$), set $u = (w_3 + c', w_3, w_4)$ ($\ell(u) = 3$) where $c' \in \{5, 6, 7, 8, 9, 10\}$ bijects onto the six listed pairs $(c, d)$, respectively.
+  \end{itemize}
+\end{itemize}
+
+\smallskip
+\noindent\emph{Injectivity.} Given $\mu = \Psi_4(\lambda, c)$, let $k = \mult_1(\mu)$ and $s = \ell(\mu) - k$. If $s \ge 5$, we are in Case~1 with $M = s$: then $r = \lfloor k/4 \rfloor + 1$ and $c = k \bmod 4$ are uniquely determined, from which $\ell = M - 2r$, $D_1$, $w$, and $\lambda$ are recovered. If $s \le 4$, we are in Case~2 with $u = (\mu_1 - 1, \ldots, \mu_s - 1)$:
+\begin{itemize}[leftmargin=1.8em]
+\item $s \in \{0, 1\}$ arises only from the overflow branch of $(1, 2)$ and determines $(c, d)$ and $w_2 = (m - 2 - d)/2$.
+\item $s = 2$ has $u_1 - u_2 \in \{0,1,2,3\}$ in the main branch of $(1,2)$ (giving $c = u_1 - u_2$, $w_2 = u_2$, $w_1 = m - 2 - w_2$) and $u_1 - u_2 \in \{4,5,6\}$ in the overflow branch of $(1,3)$ (giving $(c,d)$, $w_3 = u_2$, $w_2 = (m - 4 - d - w_3)/2$).
+\item $s = 3$ partitions cleanly by $u_1 - u_2 \in \{0,1,2,3\}$ (main branch of $(1,3)$), $u_1 - u_2 = 4$ (overflow of $(1,4)$), and $u_1 - u_2 \in \{5,6,7,8,9,10\}$ (overflow of $(2,4)$).
+\item $s = 4$ partitions cleanly by $u_1 - u_2 \in \{0,1,2,3\}$ (main branch of $(1,4)$) and $u_1 - u_2 \in \{4,5,6,7\}$ (main branch of $(2,4)$).
+\end{itemize}
+Thus $\Psi_4$ has a global left inverse on $Q_{od}^{eu,\ConvA}(2m) \times \{0,1,2,3\}$ and misses the one-part partition $(m) \in P(m)$ (which has $s = 1, k = 0$, i.e.\ $u = (m-1)$, never produced since $u_1 \le m - 2$ when $s = 1$). Hence $4\,q_{od}^{eu,\ConvA}(2m) \le p(m) - 1 < p(m)$ for all $m \ge 22$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:conj10_3_1}]
+Let $n = 2m$ with $m \ge 1$. For $m \ge 22$, Proposition~\ref{prop:four_copy} gives $4\,q_{od}^{eu,\ConvA}(2m) < p(m)$. For $1 \le m \le 21$, direct evaluation via Lemma~\ref{lem:strip_qodeuA} confirms $4\,q_{od}^{eu,\ConvA}(2m) < p(m)$ in every case (for instance, for $m = 1, 2, 3$ we have $q_{od}^{eu,\ConvA}(2m) = 0 < p(m)$, and at $m = 4$ we have $4 \cdot 1 = 4 < 5 = p(4)$; in our Lean~4 formalization this finite check is proved inside the kernel by \texttt{decide}). Combining \eqref{eq:10_3_1_step2} with Lemma~\ref{lem:10_3_1_step1} gives
+\[
+q_{eu}^{od,\ConvA}(2m) \;\ge\; q_{od}^{eu,\ConvA}(2m) + p(m) \;>\; q_{od}^{eu,\ConvA}(2m) + 4\,q_{od}^{eu,\ConvA}(2m) \;=\; 5\,q_{od}^{eu,\ConvA}(2m)
+\]
+for every $m \ge 1$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:conj10_1_2}}\label{sec:conj10_1_2}
+
+Throughout this section we work in Convention~$\ConvA$ and consider odd integers $n = 2m + 1$ with $m \ge 8$ ($n \ge 17$).
+
+\subsection{Stripped Spaces and the Primary Defect-Cancellation Injection}
+For any integer $m \ge 0$, define two stripped configuration spaces $\mathcal{O}(m)$ and $\mathcal{E}(m)$:
+\begin{itemize}[leftmargin=2em]
+\item $\mathcal{O}(m)$ consists of all pairs $(a, b)$ of positive integer lists such that $a$ is weakly decreasing, $b$ is strictly decreasing of \emph{odd} length ($\ell(b) = 2r + 1$, $r \ge 0$), $a_i > b_j$ for all $a_i \in a$ and $b_j \in b$, and $|a| + |b| + r = m$.
+\item $\mathcal{E}(m)$ consists of all pairs $(c, d)$ of positive integer lists such that $c$ is weakly decreasing of \emph{odd} length ($\ell(c) = 2v + 1$, $v \ge 0$), $d$ is strictly decreasing and non-empty ($\ell(d) = t \ge 1$), $c_i \ge d_j$ for all $c_i \in c$ and $d_j \in d$, and $|c| + |d| + v = m$.
+\end{itemize}
+
+\begin{lemma}\label{lem:strip_OE}
+For every $m \ge 0$, the halving maps
+\begin{align*}
+Q_{od}^{eu,\ConvA}(2m+1) &\;\xrightarrow{\;\sim\;}\; \mathcal{O}(m), & (e_1, \ldots, e_\ell, o_1, \ldots, o_k) &\;\longmapsto\; \big((e_i/2)_{i=1}^\ell,\ ((o_j - 1)/2)_{j=1}^k\big),\\
+Q_{ed}^{ou,\ConvA}(2m+1) &\;\xrightarrow{\;\sim\;}\; \mathcal{E}(m), & (o_1, \ldots, o_k, e_1, \ldots, e_\ell) &\;\longmapsto\; \big(((o_j - 1)/2)_{j=1}^k,\ (e_i/2)_{i=1}^\ell\big)
+\end{align*}
+are bijections; in particular, $q_{od}^{eu,\ConvA}(2m+1) = |\mathcal{O}(m)|$ and $q_{ed}^{ou,\ConvA}(2m+1) = |\mathcal{E}(m)|$.
+\end{lemma}
+
+\begin{proof}
+Because $2m + 1$ is odd, every partition of $2m + 1$ contains an odd number of odd parts ($k \ge 1$ odd). Thus every partition in $Q_{od}^{eu,\ConvA}(2m+1)$ automatically has $k = 2r + 1 \ge 1$ distinct odd parts $\ge 3$ and $\ell \ge 0$ even parts $e_i > o_j$, corresponding to $a_i > b_j \ge 1$ and $2|a| + (2|b| + 2r + 1) = 2m + 1 \iff |a| + |b| + r = m$. Likewise, in Convention~$\ConvA$, every partition in $Q_{ed}^{ou,\ConvA}(2m+1)$ has $k = 2v + 1 \ge 1$ odd parts $\ge 3$ and $\ell = t \ge 1$ distinct even parts $\ge 2$ with $o_j > e_i$, corresponding to $c_j \ge d_i \ge 1$ with $t \ge 1$ and $|c| + |d| + v = m$.
+\end{proof}
+
+Define the \emph{obstruction subset} $\Bad_0(m) \subseteq \mathcal{O}(m)$ and the \emph{surplus subset} $\Unused(m) \subseteq \mathcal{E}(m)$ by
+\begin{align}
+\Bad_0(m) &:= \big\{(a, b) \in \mathcal{O}(m) : \ell(a) \text{ is even and } \ell(b) = 1\big\},\label{eq:bad0}\\
+\Unused(m) &:= \Big\{(c, d) \in \mathcal{E}(m) :
+\begin{array}{l}
+c_1 - d_1 \le \lfloor t/2 \rfloor \quad \text{if } v = 0,\\[2pt]
+c_1 - c_2 \le v + \lfloor (t-1)/2 \rfloor \quad \text{if } v \ge 1
+\end{array}
+\Big\},\label{eq:unused}
+\end{align}
+where $v = \lfloor \ell(c)/2 \rfloor$ and $t = \ell(d)$. Note that $(a, [b_1]) \mapsto a \Vert [b_1]$ identifies $\Bad_0(m)$ bijectively with the set $\Bad(m)$ of partitions $l = (l_1, \ldots, l_{2u+1}) \in P(m)$ of odd length $2u + 1$ whose unique smallest part satisfies $l_{2u} > l_{2u+1}$ (when $u \ge 1$).
+
+\begin{proposition}[Primary defect-cancellation inequality]\label{prop:main_gap}
+For every integer $m \ge 0$, there is an explicit invertible injection $\varphi_{\mathrm{main}} \colon \mathcal{O}(m) \setminus \Bad_0(m) \hookrightarrow \mathcal{E}(m) \setminus \Unused(m)$, and consequently
+\begin{equation}\label{eq:main_gap_ineq}
+q_{od}^{eu,\ConvA}(2m+1) + |\Unused(m)| \;\le\; q_{ed}^{ou,\ConvA}(2m+1) + |\Bad(m)|.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Let $(a, b) \in \mathcal{O}(m) \setminus \Bad_0(m)$, with $\ell(b) = 2r + 1$ ($r \ge 0$) and $u = \lfloor \ell(a)/2 \rfloor$.
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Case 1: $\ell(a) = 2u + 1$ is odd.} Write $a = (a_1, a_2, \ldots, a_{2u+1})$. Since $a_i > b_1 \ge 1$, every $a_i \ge 2$. Define
+\[
+\varphi_{\mathrm{main}}(a, b) \;:=\; \Big(\big(a_1 + u + r,\ a_2 - 1,\ \ldots,\ a_{2u+1} - 1\big),\ b\Big).
+\]
+Here $c$ has odd length $2u + 1$ ($v = u$), $d = b$ has odd length $t = 2r + 1 \ge 1$, every entry of $c$ is at least $b_1 = d_1$, and
+\[
+|c| + |d| + v \;=\; \big(|a| + (u + r) - 2u\big) + |b| + u \;=\; |a| + |b| + r \;=\; m.
+\]
+Thus $(c, d) \in \mathcal{E}(m)$. Moreover, if $u = 0$, then $c_1 - d_1 = (a_1 + r) - b_1 \ge r + 1 > r = \lfloor t/2 \rfloor$; if $u \ge 1$, then $c_1 - c_2 = (a_1 + u + r) - (a_2 - 1) \ge u + r + 1 > u + r = v + \lfloor(t-1)/2\rfloor$. Hence $(c, d) \notin \Unused(m)$.
+\item \emph{Case 2: $\ell(a) = 2u$ is even.} Because $(a, b) \notin \Bad_0(m)$, we have $\ell(b) = 2r + 1 \ge 3$ ($r \ge 1$). Write $b = (b_1, b_2, \ldots, b_{2r+1})$ and $b' = (b_2, \ldots, b_{2r+1})$, which is non-empty of \emph{even} length $t = 2r \ge 2$.
+  \begin{itemize}[leftmargin=1.4em]
+  \item If $u = 0$ ($a = ()$), set $\varphi_{\mathrm{main}}((), b) := \big((b_1 + r),\ b'\big)$. Then $v = 0$, $|c| + |d| + 0 = |b| + r = m$, and $c_1 - d_1 = (b_1 + r) - b_2 \ge r + 1 > r = \lfloor t/2 \rfloor$, so $(c, d) \in \mathcal{E}(m) \setminus \Unused(m)$.
+  \item If $u \ge 1$, write $a = (a_1, a_2, \ldots, a_{2u})$ and set
+  \[
+  \varphi_{\mathrm{main}}(a, b) \;:=\; \Big(\big(a_1 + u + r - 1,\ a_2 - 1,\ \ldots,\ a_{2u} - 1,\ b_1\big),\ b'\Big).
+  \]
+  Then $\ell(c) = 2u + 1$ ($v = u \ge 1$), $a_{2u} - 1 \ge b_1 > b_2 = d_1$, $|c| + |d| + u = (|a| + u + r - 1 - (2u - 1) + b_1) + (|b| - b_1) + u = |a| + |b| + r = m$, and since $2u \ge 2$, the second entry of $c$ is $c_2 = a_2 - 1$, giving $c_1 - c_2 = (a_1 - a_2) + u + r \ge u + r > u + (r - 1) = v + \lfloor(t-1)/2\rfloor$. Thus $(c, d) \in \mathcal{E}(m) \setminus \Unused(m)$.
+  \end{itemize}
+\end{itemize}
+Notice that $\ell(d)$ is odd in Case~1 and even in Case~2, and within Case~2 we have $v = 0 \iff u = 0$. Therefore $\varphi_{\mathrm{main}}$ has a direct left inverse $\varphi_{\mathrm{main}}^{-1}$ on its image, so $|\mathcal{O}(m)| - |\Bad(m)| \le |\mathcal{E}(m)| - |\Unused(m)|$, which rearranges to \eqref{eq:main_gap_ineq} by Lemma~\ref{lem:strip_OE}.
+\end{proof}
+
+\subsection{Asymptotic Strict Injection \texorpdfstring{$\Bad(m) \hookrightarrow \Unused(m)$ for $m \ge 188$}{Bad(m) into Unused(m) for m >= 188}}
+By Proposition~\ref{prop:main_gap}, proving $q_{ed}^{ou,\ConvA}(2m+1) > q_{od}^{eu,\ConvA}(2m+1)$ reduces to proving $|\Bad(m)| < |\Unused(m)|$. We construct a complete, invertible injection $\Phi_m \colon \Bad(m) \hookrightarrow \Unused(m)$ for all $m \ge 188$ whose images always satisfy $\ell(d) \le 5$, together with an explicit witness in $\Unused(m)$ of $d$-length~$6$.
+
+Let $l \in \Bad(m)$ have length $2u + 1$ ($u \ge 0$). If $u = 0$, then $l = (m)$; writing $m - 11 = 4q + r$ with $0 \le r \le 3$ (so $q \ge 44 \ge 5$), we send $(m)$ to $(c, d) \in \Unused(m)$ with $d = (q, 4, 3, 2, 1)$ ($\ell(d) = 5$) and $c = (q + r, q, q)$ if $r \le 2$, or $c = (q + 2, q + 1, q)$ if $r = 3$.
+
+Assume now $u \ge 1$. Write $l = (a_1, a_2, \ldots, a_{2u}, b_1)$ with $a_1 \ge a_2 \ge \cdots \ge a_{2u} \ge b_1 + 1 \ge 2$, put $a_{\mathrm{rest}} := (a_2, \ldots, a_{2u})$ (of length $2u - 1$), and let $D := a_1 - a_2 \ge 0$ denote the top gap, so that $(a_2 + D) + |a_{\mathrm{rest}}| + b_1 = m$. We assemble $\Phi_m(l)$ from three modular components:
+
+\begin{enumerate}[label=\textbf{(\Alph*)},leftmargin=2.2em]
+\item \emph{Direct low-gap branches.}
+  \begin{itemize}[leftmargin=1.4em]
+  \item \emph{Branch~1} (($u \ne 2$ and $D \le u$) or ($u = 2$ and $D \le 1$)): subtract~$1$ from the last $u + 1$ entries of $(a_1, \ldots, a_{2u})$, append $b_1$, and take $d = (1)$. This lowers the sum by $u + 1 = |d| + v$ (with $v = u$) and satisfies $c_1 - c_2 \le u$, so $(c, (1)) \in \Unused(m)$.
+  \item \emph{Branch~2} (($u = 3$ and $D = 4$) or ($u \ge 4$ and $D \in \{u+1, u+2\}$)): set $\Delta = D - (u - 1) \in \{2, 3\}$ and map $l$ to
+  \[
+  c = \big(a_2 + \Delta,\ a_2,\ a_3,\ \ldots,\ a_{2u-1}\big), \qquad d = (a_{2u},\ b_1),
+  \]
+  which has $\ell(c) = 2(u-1)+1$ ($v = u - 1$), $\ell(d) = 2$, $|c| + |d| + (u - 1) = m$, and $c_1 - c_2 = \Delta \le u - 1 = v + \lfloor(2-1)/2\rfloor$ (since $\Delta = 2 \le 2$ when $u = 3$ and $D = 4$, while $\Delta \le 3 \le u - 1$ when $u \ge 4$). Thus $(c, d) \in \Unused(m)$.
+  \end{itemize}
+
+\item \emph{Infinite gap-free interval tiling ($D \ge u + 3$).}
+For parameters $0 \le p \le 2u - 1$, $\Delta \ge 0$, $h_{\mathrm{hi}} \ge h_{\mathrm{lo}} \ge 0$, and $h_b \le h_{\mathrm{lo}} + 1$, define the tiling operator
+\begin{multline*}
+\mathcal{T}(a_{\mathrm{rest}}, b_1; p, \Delta, h_{\mathrm{hi}}, h_{\mathrm{lo}}, h_b)
+:= (a_2 + h_{\mathrm{hi}} + \Delta) \,\Vert\, (a_2 + h_{\mathrm{hi}}, \ldots, a_{p+1} + h_{\mathrm{hi}})\\
+\Vert\, (a_{p+2} + h_{\mathrm{lo}}, \ldots, a_{2u} + h_{\mathrm{lo}}) \,\Vert\, (b_1 + h_b).
+\end{multline*}
+This produces a weakly decreasing list $c$ of length $2u + 1$ ($v = u$) with all entries $\ge b_1 + h_b \ge 1 + h_b$, top gap $c_1 - c_2 = \Delta + \mathbf{1}_{p=0}(h_{\mathrm{hi}} - h_{\mathrm{lo}})$, and total weight $|c| + |d| + u = m$ whenever
+\begin{equation}\label{eq:tiling_D}
+D \;=\; \Delta + (p + 1)h_{\mathrm{hi}} + (2u - 1 - p)h_{\mathrm{lo}} + h_b + |d| + u
+\end{equation}
+and $d_1 \le 1 + h_b$. Setting
+\[
+s \;:=\; \left\lfloor \frac{D + 3u + 1}{2u + 2} \right\rfloor \;\ge\; 2, \qquad
+B_0(s, u) := (2s - 3)u + (2s - 1), \qquad
+B_1(s, u) := B_0(s, u) + u + 1,
+\]
+every $D \ge u + 3$ falls into a unique interval $[B_0(s, u),\, B_1(s, u) + u]$ of length $2u + 2$:
+\begin{itemize}[leftmargin=1.4em]
+\item On the lower half $B_0(s,u) \le D \le B_0(s,u) + u$, choosing $d = (s)$, $p = 0$, $h_{\mathrm{hi}} = h_{\mathrm{lo}} = s - 2$, $h_b = s - 1$, and $\Delta = D - B_0(s,u) \le u$ satisfies \eqref{eq:tiling_D} identically!
+\item On the upper half $D = B_1(s,u) + \mathrm{off}$ with $0 \le \mathrm{off} \le u$, choosing $d = (s, 1)$ (or $d \in \{(s,2,1), (s,3,2), (s,3,2,1)\}$ at the boundary values $\mathrm{off} \in \{u-1, u\}$ when $s \ge 3$, and the shifted $3$-part tail $d = (a_{2u}+1, b_1+1, 1)$ when $s = 2$, $u \ge 3$, $\mathrm{off} \in \{u-1, u\}$; together with $d = (3,2,1)$ for $(u, D) = (2, 16)$ and $(3, 20), (3, 21)$) covers \emph{every} pair $(u, D)$ with $D \ge u + 3$ except for just two low-$s$ boundary points $(u, D) \in \{(1, 7), (2, 10)\}$!
+\end{itemize}
+
+\item \emph{Telescoping pigeonhole gap-subtraction on the eight uncovered $(u, D)$ pairs.}
+After Branches~1--2 and the infinite tiling, the uncovered pairs $(u, D)$ across all $u \ge 1$ and $D \ge 0$ consist of \emph{exactly eight finite pairs}:
+\[
+(u, D) \;\in\; \big\{(1, 2),\ (1, 3),\ (1, 7),\ (2, 2),\ (2, 3),\ (2, 4),\ (2, 10),\ (3, 5)\big\}.
+\]
+Let $\mu = (\mu_1, \ldots, \mu_L)$ be any weakly decreasing list of length $L = 2u + 1 \ge 3$ with entries $\ge m_0$. Defining the local gaps $g_j := \mu_{j-1} - \mu_j$ for $2 \le j \le L - 1$ and $g_L := \mu_L - m_0$, summation by parts gives the exact telescoping identity
+\begin{equation}\label{eq:telescope}
+\sum_{j=2}^{L} j\,g_j + (\mu_1 - \mu_2) + L m_0 \;=\; \sum_{i=1}^{L} \mu_i.
+\end{equation}
+Given a fixed target list $d$ (with $d_1 = \max d$, $m_0 = d_1 + 1$) and base shift $k_{\mathrm{base}}$, we lift $l \in \Bad(m)$ to $\mu = (a_1 + d_1 - 1, \ldots, a_{2u} + d_1 - 1, b_1 + d_1)$ and require a total subtraction $S(j) = (2d_1 + 1)(k_{\mathrm{base}} + j) + |d| + u + 2u(d_1 - 1) + d_1$ distributed evenly across the prefix $(\mu_1, \ldots, \mu_j)$ (subtracting $\lfloor S(j)/j \rfloor$ from the first $j - (S(j) \bmod j)$ parts and $\lceil S(j)/j \rceil$ from the remaining $S(j) \bmod j$ parts, then appending $2(k_{\mathrm{base}} + j)$ copies of $d_1$). By \eqref{eq:telescope}, if $g_j < \lceil S(j)/j \rceil$ held for every $2 \le j \le 2u + 1$, then $j g_j \le j \lfloor (S(j) - 1)/j \rfloor$ for each $j$, bounding $|\mu|$ by a fixed constant independent of~$m$. For all eight pairs---assigned respectively to $(d, k_{\mathrm{base}}) = ((1), 2)$, $((4,3,2), 0)$, $((1), 5)$, $((1), 3)$, $((1), 8)$, $((1), 3)$, $((1), 7)$, and $((1), 4)$---the maximum of these eight pigeonhole thresholds is~$187$. Hence for every $m \ge 188$, the first valid index $j \in \{2, \ldots, 2u + 1\}$ is guaranteed to exist! Because all appended copies equal $d_1$ while the decremented prefix remains $\ge d_1 + 1$, the multiplicity $\mult_{d_1}(c) = 2(k_{\mathrm{base}} + j)$ uniquely recovers $j$ and the original list~$l$.
+\end{enumerate}
+
+Careful inspection of the image signatures $(t = \ell(d),\, d,\, c_1 - c_2,\, v)$ confirms that all branches of $\Phi_m$ have pairwise disjoint images in $\Unused(m)$, encoded in a single global left inverse $\Phi_m^{-1}$ satisfying $\Phi_m^{-1}(\Phi_m(l)) = l$ for all $l \in \Bad(m)$.
+
+\begin{proof}[Proof of Theorem~\ref{thm:conj10_1_2}]
+Write $n = 2m + 1$ with $m \ge 8$.
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Case $m \ge 188$:} Every image $(c, d) = \Phi_m(l)$ constructed above satisfies $\ell(d) \le 5$. Write $m - 16 = 4q + r$ with $0 \le r \le 3$; since $m \ge 188$, we have $q \ge 43 \ge 6$. Consider
+\[
+\omega_m \;:=\; \Big((q + r,\ q,\ q),\ (q,\ 5,\ 4,\ 3,\ 2,\ 1)\Big).
+\]
+Here $\ell(c) = 3$ ($v = 1$), $\ell(d) = 6$ ($t = 6$), $d$ is strictly decreasing since $q \ge 6 > 5$, $|c| + |d| + 1 = (3q + r) + (q + 15) + 1 = 4q + r + 16 = m$, and $c_1 - c_2 = r \le 3 = 1 + \lfloor (6 - 1)/2 \rfloor$, so $\omega_m \in \Unused(m)$. Because $\ell(d) = 6 > 5$, $\omega_m$ is outside the image of $\Phi_m$, proving $|\Bad(m)| < |\Unused(m)|$ and hence $q_{ed}^{ou,\ConvA}(2m+1) > q_{od}^{eu,\ConvA}(2m+1)$ by Proposition~\ref{prop:main_gap}.
+\item \emph{Case $8 \le m \le 187$:} By partitioning $\Bad(m)$ according to $(u, b_1)$ and $\Unused_d(m) := \{(c, d') \in \Unused(m) : d' = d\}$ according to $v = \lfloor \ell(c)/2 \rfloor$, both $|\Bad(m)|$ and $|\Unused_d(m)|$ admit exact closed-form expressions in terms of the fixed-length partition numbers $p_k(s) = |\{\mu \in P(s) : \ell(\mu) = k\}|$:
+\begin{align*}
+|\Bad(m)| &= 1 + \sum_{u \ge 1} \sum_{b_1 \ge 1} p_{2u}\!\big(m - (2u + 1)b_1\big),\\
+|\Unused_d(m)| &= \mathbf{1}_{\{0 \le m - |d| - d_1 \le \lfloor t/2 \rfloor\}} + \sum_{v \ge 1} \Big(p_{2v+1}(s_{m,d,v}) - p_{2v+1}\!\big(s_{m,d,v} - \delta_{d,v}\big)\Big),
+\end{align*}
+where $s_{m,d,v} = m - |d| - v - (d_1 - 1)(2v + 1)$, $\delta_{d,v} = v + \lfloor(t-1)/2\rfloor + 1$, and $p_k(s) := 0$ for $s < 0$. Using a small finite collection $\mathcal{D}$ of strict lists $d$ ($24$ lists for $8 \le m \le 19$, $3$ lists for $20 \le m \le 39$, and just $d = (1)$ for $40 \le m \le 187$), certified evaluation of the recurrence $p_k(s) = p_{k-1}(s-1) + p_k(s-k)$ verifies $|\Bad(m)| < \sum_{d \in \mathcal{D}} |\Unused_d(m)| \le |\Unused(m)|$ for every $8 \le m \le 187$.
+\end{itemize}
+This completes the proof for all odd $n > 15$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:conj10_3_2}}\label{sec:conj10_3_2}
+
+Throughout this section we work in Convention~$\BW$ and study the unitary families $P_{ou}^{ed,\BW}(n)$ and $P_{ed}^{ou,\BW}(n)$. Let $P_o(m)$ denote the set of partitions of~$m$ into odd parts, with $p_o(m) = |P_o(m)|$, and let $Q_o(m) \subseteq P_o(m)$ denote the subset of non-unitary odd partitions (all parts odd and $\ge 3$), with $q_o(m) = |Q_o(m)|$. Note that for every $m \ge 1$, deleting a part equal to~$1$ gives $q_o(m) + p_o(m - 1) = p_o(m)$. For $s, K \ge 0$, write
+\[
+p_o^{(\ge s)}(m) := \big|\{\mu \in P_o(m) : \ell(\mu) \ge s\}\big|, \qquad
+q_o^{(\ge s)}(m) := \big|\{\mu \in Q_o(m) : \ell(\mu) \ge s\}\big|,
+\]
+and $q_o^{(\le K)}(m) := \big|\{\mu \in Q_o(m) : \ell(\mu) \le K\}\big|$, with the convention that all counting functions vanish for negative arguments.
+
+\subsection{Exact Odd-Staircase Reductions and the Three-Line Tree Lemma}
+
+\begin{lemma}[Staircase decompositions ID1 and ID2]\label{lem:id1_id2}
+For every integer $n \ge 0$:
+\begin{align}
+p_{ou}^{ed,\BW}(n) &\;=\; \sum_{s=0}^{\lfloor\sqrt{n}\rfloor} p_o^{(\ge s)}(n - s^2),\label{eq:id1}\\
+p_{ed}^{ou,\BW}(n) &\;\le\; p_o(n) + \sum_{s=1}^{\lfloor\sqrt{n}\rfloor} q_o^{(\ge s)}(n - s^2) + \sum_{s=0}^{\lfloor\sqrt{n-2}\rfloor} q_o^{(\ge s)}(n - 2 - s^2).\label{eq:id2}
+\end{align}
+\end{lemma}
+
+\begin{proof}
+For \eqref{eq:id1}, let $\lambda = (e_1, \ldots, e_s, o_1, \ldots, o_k) \in P_{ou}^{ed,\BW}(n)$ have $s \ge 0$ distinct even parts above $k \ge 0$ odd parts. Subtracting the odd staircase $(2s-1, 2s-3, \ldots, 1)$ from $(e_1, \ldots, e_s)$ produces $s$ weakly decreasing odd integers $u_i = e_i - (2(s - i) + 1) \ge 1$ of sum $\sum e_i - s^2$, with $u_s = e_s - 1 \ge o_1$ (when $s, k \ge 1$, as $e_s > o_1$ have opposite parities). Thus $\lambda \mapsto (s,\, (u_1, \ldots, u_s, o_1, \ldots, o_k))$ is a bijection onto $\bigsqcup_{s \ge 0} \{\mu \in P_o(n - s^2) : \ell(\mu) \ge s\}$, proving \eqref{eq:id1}.
+
+For \eqref{eq:id2}, let $\lambda = (o_1, \ldots, o_k, e_1, \ldots, e_\ell) \in P_{ed}^{ou,\BW}(n)$. We partition into three disjoint cases:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+\item $\ell = 0$ (pure odd partitions): there are $p_o(n)$ such partitions.
+\item $\ell = s \ge 1$ and $e_s \ge 4$: every odd part satisfies $o_j > e_1 \ge 4$, so $o_j \ge 5 \ge 3$. Subtracting $(2s-1, \ldots, 1)$ from $(e_1, \ldots, e_s)$ yields $s$ weakly decreasing odd parts $u_i \ge e_s - 1 \ge 3$ with $o_k > e_1 > u_1$, mapping injectively into $\{\mu \in Q_o(n - s^2) : \ell(\mu) \ge s\}$.
+\item $\ell \ge 1$ and $e_\ell = 2$: write $\ell = s + 1$ ($s \ge 0$). Deleting $e_{s+1} = 2$ leaves $s$ distinct even parts $e_1 > \cdots > e_s \ge 4$ below odd parts $o_j > e_1$ (all $o_j \ge 3$ since $o_j > 2$). Subtracting $(2s-1, \ldots, 1)$ from $(e_1, \ldots, e_s)$ maps injectively into $\{\mu \in Q_o(n - 2 - s^2) : \ell(\mu) \ge s\}$.
+\end{enumerate}
+Summing over the three disjoint images yields \eqref{eq:id2}.
+\end{proof}
+
+We now prove a simple local recurrence inequality on $q_o^{(\ge r)}(x)$ that uniformly cancels \emph{all} $s \ge 2$ terms between \eqref{eq:id1} and $2 \times \eqref{eq:id2}$.
+
+\begin{lemma}[Three-line tree-expansion lemma]\label{lem:tree}
+For every $r \ge 0$ and $x \ge 1$ (with truncated subtraction $r \dot{-} 1 = \max(0, r-1)$ and $q_o^{(\ge r)}(y) = 0$ for $y < 0$ when written via indicator guards, or in $\mathbb{N}$ for $x \ge 3$),
+\begin{equation}\label{eq:tree}
+q_o^{(\ge r)}(x) \;\le\; q_o^{(\ge r)}(x - 2) + q_o^{(\ge r \dot{-} 1)}(x - 3).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+If $1 \le x < 3$, then $Q_o(x) = \emptyset$ and $q_o^{(\ge r)}(x) = 0$. For $x \ge 3$, split $\{\mu \in Q_o(x) : \ell(\mu) \ge r\}$ according to its smallest part $\mu_{\ell(\mu)} \ge 3$:
+\begin{itemize}[leftmargin=1.8em]
+\item If $\mu_{\ell(\mu)} = 3$, deleting this last part maps injectively into $\{\nu \in Q_o(x - 3) : \ell(\nu) \ge r \dot{-} 1\}$.
+\item If $\mu_{\ell(\mu)} \ge 5$, replacing $\mu_{\ell(\mu)}$ by $\mu_{\ell(\mu)} - 2 \ge 3$ preserves weak decrease, oddness, and length, mapping injectively into $\{\nu \in Q_o(x - 2) : \ell(\nu) \ge r\}$.\qedhere
+\end{itemize}
+\end{proof}
+
+\begin{proposition}[Uniform $s \ge 2$ term-by-term cancellation]\label{prop:termwise_cancel}
+For every integer $s \ge 2$ and every integer $m \ge 0$,
+\begin{equation}\label{eq:termwise_cancel}
+2\,q_o^{(\ge s)}(m) + 2\,q_o^{(\ge s)}(m - 2) + p_o\big(m - \max(11, s)\big) \;\le\; p_o^{(\ge s)}(m).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Classifying $\mu \in P_o(m)$ by $j = \mult_1(\mu) \in \{0, 1, \ldots, m\}$ gives the exact decomposition
+\begin{equation}\label{eq:poGe_decomp}
+p_o^{(\ge s)}(m) \;=\; \sum_{j=0}^{m} q_o^{(\ge s \dot{-} j)}(m - j).
+\end{equation}
+If $m < 6$, then since $s \ge 2$ requires sum at least $3s \ge 6$ in $Q_o$, every term on the left-hand side of \eqref{eq:termwise_cancel} vanishes. Assume $m \ge 6$, and split \eqref{eq:poGe_decomp} at $K = \min(m + 1, \max(11, s))$. For $j \ge \max(11, s)$ we have $s \dot{-} j = 0$, so the tail $\sum_{j=\max(11,s)}^{m} q_o(m - j)$ equals $p_o(m - \max(11, s))$ whenever $m \ge \max(11, s)$ (and~$0$ otherwise).
+
+For the head $\sum_{j=0}^{K-1} q_o^{(\ge s \dot{-} j)}(m - j)$, assume first $m \ge 10$ (so $K \ge 11$). Applying Lemma~\ref{lem:tree} five times gives:
+\begin{align*}
+2\,q_o^{(\ge s)}(m) + 2\,q_o^{(\ge s)}(m - 2)
+&\;=\; q_o^{(\ge s)}(m) + \underline{q_o^{(\ge s)}(m)} + 2\,q_o^{(\ge s)}(m - 2)\\
+&\;\le\; q_o^{(\ge s)}(m) + q_o^{(\ge s)}(m-2) + q_o^{(\ge s-1)}(m-3) + 2\,\underline{q_o^{(\ge s)}(m-2)}\\
+&\;\le\; q_o^{(\ge s)}(m) + q_o^{(\ge s)}(m-2) + q_o^{(\ge s-1)}(m-3) + q_o^{(\ge s)}(m-4)\\
+&\qquad + \underline{q_o^{(\ge s)}(m-4)} + q_o^{(\ge s-1)}(m-5) + \underline{q_o^{(\ge s-1)}(m-5)}\\
+&\;\le\; q_o^{(\ge s)}(m) + q_o^{(\ge s)}(m-2) + q_o^{(\ge s-1)}(m-3) + q_o^{(\ge s)}(m-4)\\
+&\qquad + q_o^{(\ge s)}(m-6) + q_o^{(\ge s-1)}(m-5) + q_o^{(\ge s-1)}(m-7)\\
+&\qquad + \underline{q_o^{(\ge s-1)}(m-7)} + q_o^{(\ge s-2)}(m-8)\\
+&\;\le\; \sum_{j \in \{0,2,3,4,5,6,7,8,9,10\}} q_o^{(\ge s \dot{-} j)}(m - j) \;\le\; \sum_{j=0}^{K-1} q_o^{(\ge s \dot{-} j)}(m - j),
+\end{align*}
+where in the penultimate step we expanded $q_o^{(\ge s-1)}(m-7) \le q_o^{(\ge s-1)}(m-9) + q_o^{(\ge s-2)}(m-10)$ and used monotonicity $q_o^{(\ge r_2)}(y) \le q_o^{(\ge r_1)}(y)$ for $r_1 \le r_2$ (remarkably, the index $j = 1$ is not even needed). For $m \in \{6,7\}$ and $m \in \{8,9\}$, the terms with $m - j < 3(s - 1)$ vanish identically, so the truncated subtrees on $\{0, 3\}$ and $\{0, 2, 3, 4, 5, 6, 8\}$ give the same bound. Adding head and tail yields \eqref{eq:termwise_cancel}.
+\end{proof}
+
+\begin{corollary}[Master reduction inequality]\label{cor:master_red}
+Define the residual debt and ten-term surplus by
+\begin{equation}\label{eq:debt_surplus}
+R(n) := q_o(n) + 2\,q_o(n-1) + 2\,q_o(n-2) + 2\,q_o(n-3), \qquad
+\Surplus(n) := \sum_{c \in \mathcal{C}} p_o(n - c),
+\end{equation}
+where $\mathcal{C} := \{s^2 + \max(11, s) : 2 \le s \le 11\} = \{15, 20, 27, 36, 47, 60, 75, 92, 111, 132\}$. Then for every integer $n \ge 4$,
+\begin{equation}\label{eq:master_red}
+2\,p_{ed}^{ou,\BW}(n) + \Surplus(n) \;\le\; p_{ou}^{ed,\BW}(n) + R(n).
+\end{equation}
+\end{corollary}
+
+\begin{proof}
+Separate the $s = 0$ and $s = 1$ terms in Lemma~\ref{lem:id1_id2}. In \eqref{eq:id1}, $s = 0, 1$ contribute $p_o(n) + p_o(n - 1)$ (since $n \ge 4 \implies p_o^{(\ge 1)}(n-1) = p_o(n-1)$). In $2 \times \eqref{eq:id2}$, $s = 0, 1$ contribute
+\[
+2\,p_o(n) + 2\,q_o(n - 1) + 2\,q_o(n - 2) + 2\,q_o(n - 3) \;=\; p_o(n) + p_o(n - 1) + R(n),
+\]
+using $p_o(n) = p_o(n - 1) + q_o(n)$. For every $s \ge 2$, Proposition~\ref{prop:termwise_cancel} applied with $m = n - s^2$ shows that $p_o^{(\ge s)}(n - s^2)$ dominates $2\,q_o^{(\ge s)}(n - s^2) + 2\,q_o^{(\ge s)}(n - 2 - s^2)$ with at least $p_o(n - s^2 - \max(11, s))$ to spare. Retaining the surplus terms for $2 \le s \le 11$ gives \eqref{eq:master_red}.
+\end{proof}
+
+\subsection{Asymptotic Combinatorial Proof of \texorpdfstring{$R(n) < \Surplus(n)$ for $n \ge 820$}{R(n) < Surplus(n) for n >= 820}}
+
+To prove $R(n) < \Surplus(n)$ combinatorially for all $n \ge 820$, we split each of the seven summands $q_o(n - a)$ of $R(n)$ ($a \in \{0, 1, 1, 2, 2, 3, 3\}$) at a length cutoff $k_0$:
+\[
+q_o(n - a) \;=\; q_o^{(\ge k_0)}(n - a) + q_o^{(\le k_0 - 1)}(n - a).
+\]
+
+\begin{lemma}[Residue-separated 3-to-1 shift injection for long parts]\label{lem:theta3}
+For $a \le c \le n$ and $\lambda = (\lambda_1, \ldots, \lambda_k) \in Q_o(n - a)$ with $2k + a \ge c$, define
+\[
+\theta_{a,c}(\lambda) \;:=\; \big(\lambda_1 - 2,\ \ldots,\ \lambda_k - 2,\ \underbrace{1, \ldots, 1}_{2k + a - c}\big) \;\in\; P_o(n - c).
+\]
+Then $\ell(\theta_{a,c}(\lambda)) = 3k + a - c \equiv a - c \pmod 3$, and $\lambda$ is uniquely recovered from $\mu = \theta_{a,c}(\lambda)$ by taking its first $(\ell(\mu) + c - a)/3$ parts and adding~$2$ to each. Consequently:
+\begin{enumerate}[label=(\alph*),leftmargin=2em]
+\item If $a_0, a_1, a_2 \le c \le n$ are pairwise incongruent modulo~$3$ and $2k_i + a_i \ge c$ for $i = 0, 1, 2$, then
+\[
+q_o^{(\ge k_0)}(n - a_0) + q_o^{(\ge k_1)}(n - a_1) + q_o^{(\ge k_2)}(n - a_2) \;\le\; p_o(n - c).
+\]
+\item If $a \le c \le n - 2$, $2k_0 + a \ge c$, and $3k_0 + a - c \ge 3$, then $q_o^{(\ge k_0)}(n - a) < p_o(n - c)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Since every $\lambda_i \ge 3$ is odd, $\lambda_i - 2 \ge 1$ is odd and the sum is $(n - a - 2k) + (2k + a - c) = n - c$. In~(a), images from distinct $a_i$ have distinct lengths modulo~$3$, so the three injections have pairwise disjoint images in $P_o(n - c)$. In~(b), every image has length $3k + a - c \ge 3k_0 + a - c \ge 3$, missing the explicit witness $\omega \in P_o(n - c)$ defined by $\omega = (n - c)$ if $n - c$ is odd and $\omega = (n - c - 1, 1)$ if $n - c$ is even (which has length $\le 2$).
+\end{proof}
+
+\begin{lemma}[Telescoping pigeonhole injection for short parts]\label{lem:pigeon_odd}
+Let $0 \le a < c$, $K \ge 1$, $\Delta = c - a$, and $\delta = \Delta \bmod 2 \in \{0, 1\}$. For every integer $n$ satisfying
+\begin{equation}\label{eq:pigeon_threshold}
+n \;>\; a + K(\Delta + \delta) + K^2,
+\end{equation}
+there is an explicit invertible injection $\Pi_{a,c} \colon \{\lambda \in Q_o(n - a) : \ell(\lambda) \le K\} \hookrightarrow P_o(n - c)$, and hence $q_o^{(\le K)}(n - a) \le p_o(n - c)$.
+\end{lemma}
+
+\begin{proof}
+Let $\lambda = (\lambda_1, \ldots, \lambda_k) \in Q_o(n - a)$ with $1 \le k \le K$ (note $k \ge 1$ since $n - a > K^2 \ge 1$). Put $g_j = \lambda_j - \lambda_{j+1}$ for $1 \le j < k$ and $g_k = \lambda_k - 3$; note every $g_j$ is a non-negative \emph{even} integer, and summation by parts yields
+\[
+\sum_{j=1}^{k} j\,g_j + 3k \;=\; \sum_{i=1}^{k} \lambda_i \;=\; n - a.
+\]
+For each $1 \le j \le k$, set $t_j = 2(j - 1) + \delta$ and $D_j = (\Delta + t_j)/2 = (\Delta + \delta)/2 + (j - 1)$ (an integer since $\Delta + \delta$ is even), and define the required even gap $G(j) := 2\lceil D_j / j \rceil$. If $g_j < G(j)$ held for a given $j$, then since both $g_j$ and $G(j)$ are even, $g_j/2 \le \lceil D_j/j \rceil - 1 = \lfloor (D_j - 1)/j \rfloor$, whence $j g_j \le 2(D_j - 1) = \Delta + \delta + 2(j - 1) - 2$. If this failed for \emph{all} $1 \le j \le k$, summing over $j = 1, \ldots, k$ would yield
+\[
+n - a \;=\; \sum_{j=1}^{k} j\,g_j + 3k \;\le\; k(\Delta + \delta - 2) + k(k - 1) + 3k \;=\; k(\Delta + \delta) + k^2 \;\le\; K(\Delta + \delta) + K^2,
+\]
+contradicting \eqref{eq:pigeon_threshold}! Let $j \in \{1, \ldots, k\}$ be the smallest index with $g_j \ge G(j)$. Write $D_j = qj + r$ with $0 \le r < j$, subtract $2q$ from the first $j - r$ parts of $\lambda$ and $2(q + 1)$ from the next $r$ parts (preserving weak decrease, oddness, and all parts $\ge 3$ because $g_j \ge 2\lceil D_j/j \rceil$), and append $t_j$ ones:
+\begin{multline*}
+\Pi_{a,c}(\lambda) \;:=\; \big(\lambda_1 - 2q,\ \ldots,\ \lambda_{j-r} - 2q,\ \lambda_{j-r+1} - (2q+2),\ \ldots,\ \lambda_j - (2q+2),\\
+\lambda_{j+1},\ \ldots,\ \lambda_k,\ \underbrace{1, \ldots, 1}_{t_j}\big).
+\end{multline*}
+The sum of $\Pi_{a,c}(\lambda)$ is $(n - a) - 2D_j + t_j = n - a - \Delta = n - c$. Since all first $k$ parts are $\ge 3$, the multiplicity of~$1$ in $\mu = \Pi_{a,c}(\lambda)$ is $\mult_1(\mu) = t_j$, which uniquely recovers $j = (t_j - \delta)/2 + 1$, hence $D_j, q, r$, and $\lambda$.
+\end{proof}
+
+\begin{proposition}\label{prop:820}
+For every integer $n \ge 820$, we have $R(n) < \Surplus(n)$.
+\end{proposition}
+
+\begin{proof}
+Let $n \ge 820$. Applying Lemma~\ref{lem:theta3} to the first three surplus shifts $c \in \{15, 20, 27\}$ gives:
+\begin{align*}
+q_o^{(\ge 8)}(n) + q_o^{(\ge 7)}(n - 1) + q_o^{(\ge 7)}(n - 2) &\;\le\; p_o(n - 15),\\
+q_o^{(\ge 10)}(n - 1) + q_o^{(\ge 9)}(n - 2) + q_o^{(\ge 9)}(n - 3) &\;\le\; p_o(n - 20),\\
+q_o^{(\ge 12)}(n - 3) &\;<\; p_o(n - 27).
+\end{align*}
+The seven complementary short-length pieces match one-to-one with the remaining seven surplus shifts $c \in \{36, 47, 60, 75, 92, 111, 132\}$ via Lemma~\ref{lem:pigeon_odd}, where every threshold $T(a, c, K) := a + K(\Delta + \delta) + K^2$ is strictly less than~$820$:
+\begin{align*}
+q_o^{(\le 11)}(n - 3) &\le p_o(n - 36) && (T = 3 + 11 \cdot 34 + 121 = 498 < 820),\\
+q_o^{(\le 9)}(n - 1)  &\le p_o(n - 47) && (T = 1 + 9 \cdot 46 + 81 = 496 < 820),\\
+q_o^{(\le 8)}(n - 2)  &\le p_o(n - 60) && (T = 2 + 8 \cdot 58 + 64 = 530 < 820),\\
+q_o^{(\le 8)}(n - 3)  &\le p_o(n - 75) && (T = 3 + 8 \cdot 72 + 64 = 643 < 820),\\
+q_o^{(\le 7)}(n)      &\le p_o(n - 92) && (T = 0 + 7 \cdot 92 + 49 = 693 < 820),\\
+q_o^{(\le 6)}(n - 1)  &\le p_o(n - 111) && (T = 1 + 6 \cdot 110 + 36 = 697 < 820),\\
+q_o^{(\le 6)}(n - 2)  &\le p_o(n - 132) && (T = 2 + 6 \cdot 130 + 36 = 818 < 820).
+\end{align*}
+Adding all ten inequalities (with strictness from $c = 27$) yields $R(n) < \Surplus(n)$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:conj10_3_2}]
+For $n \ge 820$, Corollary~\ref{cor:master_red} and Proposition~\ref{prop:820} immediately give $p_{ou}^{ed,\BW}(n) > 2\,p_{ed}^{ou,\BW}(n)$. The remaining finite range $n \in \{23, 25, 26, \ldots, 819\}$ is verified in three exact layers:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+\item \emph{Mid-range $88 \le n \le 819$:} Using $R(n) + 2\,p_o(n - 4) = p_o(n) + p_o(n - 1)$, the inequality $R(n) < \Surplus(n)$ is equivalent to $\Surplus(n) + 2\,p_o(n - 4) > p_o(n) + p_o(n - 1)$, which holds for every $88 \le n \le 819$ (verified from the pentagonal-number recurrence for $p_o(m) = d(m)$).
+\item \emph{Lower-mid range $47 \le n \le 87$:} Direct evaluation of the staircase formulas \eqref{eq:id1} and \eqref{eq:id2} via the two-term recurrence $p_{o,l}(m) = p_{o,l-1}(m-1) + p_{o,l}(m - 2l)$ for $l \le 8$, $m \le 87$ verifies that the right-hand side of \eqref{eq:id1} strictly exceeds twice the right-hand side of \eqref{eq:id2} for all $47 \le n \le 87$.
+\item \emph{Boundary range $n \in \{23, 25, \ldots, 46\}$:} Decomposing $P_{ed}^{ou,\BW}(n)$ exactly by its largest even part $2(k+1)$ yields
+\[
+p_{ed}^{ou,\BW}(n) \;=\; p_o(n) + \sum_{k=0}^{22} \sum_{j=0}^{n - 2(k+1)} d_{e,\le 2k}(j)\,p_{o,\ge 2k+3}\big(n - 2(k+1) - j\big),
+\]
+where $d_{e,\le 2k}(j)$ counts partitions of $j$ into distinct even parts $\le 2k$ and $p_{o,\ge 2k+3}(m)$ counts odd partitions of $m$ with parts $\ge 2k + 3$. Comparing this exact formula against \eqref{eq:id1} confirms $p_{ou}^{ed,\BW}(n) > 2\,p_{ed}^{ou,\BW}(n)$ for $n = 23$ and all $25 \le n \le 46$.\qedhere
+\end{enumerate}
+\end{proof}
+
+\section{Formalization and Kernel Verification in Pure Lean 4}\label{sec:lean}
+
+All definitions, combinatorial injections, left inverses, recurrence equivalences, and dynamic-programming certificates presented in Sections~\ref{sec:conj10_1_1}--\ref{sec:conj10_3_2} have been completely formalized in the Lean~4 theorem prover (\texttt{leanprover/lean4:v4.36.0})~\cite{moura2021lean}. The complete source code (comprising $13{,}608$ lines across nine Lean modules) is publicly available at:
+\begin{center}
+\url{https://github.com/koziyosi/Solving-Unresolved-Problems-with-AI}
+\end{center}
+
+\subsection{Zero-Dependency Design and Trusted Computing Base}
+To minimize the trusted computing base (TCB) and ensure long-term reproducibility independent of evolving library APIs, the formalization uses \emph{zero external dependencies}---not even \texttt{Mathlib}. Starting from the core Lean~4 \texttt{List Nat} type in \texttt{ParityBias/Partitions.lean}, we define:
+\begin{quote}\small\ttfamily
+def IsPartition (n : Nat) (l : List Nat) : Prop :=\\
+\hspace*{1em}l.Pairwise ($\cdot \ge \cdot$) $\land$ ($\forall$ x $\in$ l, 1 $\le$ x) $\land$ l.sum = n
+\end{quote}
+together with a structurally terminating enumerator \texttt{partitions n : List (List Nat)}, prove both completeness (\texttt{l $\in$ partitions n $\leftrightarrow$ IsPartition n l}) and duplicate-freeness (\texttt{(partitions n).Nodup}), and establish the fundamental cardinality comparison principles \texttt{length\_le\_of\_inj\_on\_nodup} and \texttt{length\_lt\_of\_inj\_on\_nodup} directly by list induction and \texttt{List.erase}. Every partition counting function $p(n)$, $p_{yx}^{wz}(n)$, and $q_{yx}^{wz}(n)$ in Conventions~$\BW$ and~$\ConvA$ is defined transparently as the length of a boolean filter over \texttt{partitions n}, accompanied by an equivalence theorem identifying the filter predicate with the mathematical \texttt{Prop} specification matching~\cite{AKMS2026}.
+
+Crucially, the formalization contains \emph{no} instances of \texttt{sorry}, \texttt{axiom}, \texttt{native\_decide}, \texttt{unsafe}, \texttt{partial}, or \texttt{extern}. Unlike \texttt{native\_decide} (which trusts compiled C code outside the logical kernel), every finite decidable obligation is checked purely by Lean's logical kernel reduction (\texttt{decide}). Running \texttt{lake env lean Verify.lean} executes \texttt{\#print axioms} on all main theorems and confirms that each depends exclusively on the standard propositional/quotient axioms of Lean~4 (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}).
+
+\subsection{Kernel-Verified Binary-Tree Dynamic-Programming Certificates}
+Verifying dynamic-programming tables up to $n = 819$ directly inside Lean's logical kernel requires care: linear list indexing has $O(N)$ lookup cost per cell, causing quadratic or cubic kernel reduction blowup. To achieve fast, bounded-depth kernel reduction without \texttt{native\_decide}, the certificate modules (\texttt{Conjecture10\_1\_Part2\_Cert.lean} and \texttt{Conjecture10\_3\_2\_Cert.lean}) store precomputed DP tables in least-significant-bit (LSB) indexed binary trees (\texttt{BinTree}) of depth $10$--$14$ ($O(\log N)$ lookup per query) and validate all recurrence cells via a divide-and-conquer boolean quantifier \texttt{binAll d f base}. We then prove by induction inside Lean that any \texttt{BinTree} passing the \texttt{binAll} recurrence check agrees identically with the combinatorial definition (including a self-contained first-principles proof of Euler's distinct-odd partition recurrence for $p_o(n)$ in \texttt{Conjecture10\_3\_2.lean}).
+
+Table~\ref{tab:lean_map} summarizes the correspondence between our main theorems and the formalized Lean~4 declarations.
+
+\begin{table}[!ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Correspondence between mathematical results and Lean~4 (\texttt{ParityBias}) declarations.}\label{tab:lean_map}
+\begin{tabular}{@{}llllr@{}}
+\toprule
+Result & Problem in~\cite{AKMS2026} & Module (\texttt{ParityBias/}) & Lean~4 Identifier & Lines \\
+\midrule
+Base & Partition foundations & \texttt{Partitions.lean} & \texttt{length\_lt\_of\_inj\_on\_nodup} & $204$ \\
+Thm.~\ref{thm:remark10_2} & Remark~10.2, $\BW$ & \texttt{Conjecture10\_1.lean} & \texttt{remark\_10\_2} & $986$ \\
+Thm.~\ref{thm:conj10_1_1} & Conj.~10.1 (10.1), $\BW$ & \texttt{Conjecture10\_1.lean} & \texttt{conjecture\_10\_1} & (ibid.) \\
+Thm.~\ref{thm:conj10_1_2} & Conj.~10.1 (Part~2), $\ConvA$ & \texttt{Conjecture10\_1\_Part2.lean} & \texttt{conjecture\_10\_1\_part2} & $4{,}299$ \\
+Thm.~\ref{thm:conj10_3_1} & Conj.~10.3 (Part~1), $\ConvA$ & \texttt{Conjecture10\_3\_1.lean} & \texttt{conjecture\_10\_3\_part1} & $2{,}111$ \\
+Thm.~\ref{thm:conj10_3_2} & Conj.~10.3 (Part~2), $\BW$ & \texttt{Conjecture10\_3\_2.lean} & \texttt{conjecture\_10\_3\_part2} & $5{,}898$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Concluding Remarks}\label{sec:conclusion}
+
+With Theorems~\ref{thm:remark10_2}--\ref{thm:conj10_3_2}, all conjectural inequalities and numerical observations in Section~10 of Alanazi, Kalita, Mahanta, and Saikia~\cite{AKMS2026} are completely settled. Two natural directions remain open:
+\begin{enumerate}[label=\arabic*.,leftmargin=2em]
+\item As noted in~\cite[Section~1 and Section~10]{AKMS2026} (see also~\cite{ballantine2024combinatorial,FX,KS}), purely combinatorial proofs with explicit sharp thresholds are still sought for the two remaining unitary comparisons in the Bringmann--Craig--Nazaroglu chain, namely $p_{eu}^{od,\BW}(n) < p_{ed}^{ou,\BW}(n)$ and $p_{eu}^{ou,\BW}(n) < p_{ou}^{ed,\BW}(n)$. The stripped-space defect-cancellation and tree-expansion techniques developed in Sections~\ref{sec:conj10_1_2} and~\ref{sec:conj10_3_2} may offer a viable route toward effective combinatorial proofs of these inequalities.
+\item In Theorem~\ref{thm:conj10_1_2} and Theorem~\ref{thm:conj10_3_2}, lowering the asymptotic pigeonhole thresholds ($m = 188$ and $n = 820$, respectively) by refining the multi-copy shift embeddings would further reduce the finite ranges handled by dynamic-programming certificates.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+
+\bibitem{AKMS2026}
+A.~M. Alanazi, G.~Kalita, P.~J. Mahanta, and M.~P. Saikia,
+\emph{Inequalities and parity biases involving partitions with parts separated by parity},
+preprint (2026), \href{https://arxiv.org/abs/2611.38934}{arXiv:2611.38934}.
+
+\bibitem{gea1}
+G.~E. Andrews,
+\emph{The Theory of Partitions},
+Cambridge Mathematical Library, Cambridge University Press, Cambridge, 1998 (reprint of the 1976 original).
+
+\bibitem{andrews-1}
+G.~E. Andrews,
+\emph{Integer partitions with even parts below odd parts and the mock theta functions},
+Ann. Comb. \textbf{22} (2018), no.~3, 433--445.
+
+\bibitem{andrews}
+G.~E. Andrews,
+\emph{Partitions with parts separated by parity},
+Ann. Comb. \textbf{23} (2019), no.~2, 241--248.
+
+\bibitem{ballantine2024combinatorial}
+C.~Ballantine and A.~Welch,
+\emph{Combinatorial proofs of inequalities involving the number of partitions with parts separated by parity},
+Ramanujan J. \textbf{67} (2025), no.~3, Paper No.~59, 23~pp.
+
+\bibitem{BCC}
+K.~Bringmann, C.~Cossaboom, and W.~Craig,
+\emph{Overpartitions with parts separated by parity},
+Canad. Math. Bull. \textbf{69} (2026), no.~3, 1043--1053.
+
+\bibitem{bringmann2024asymptotic}
+K.~Bringmann, W.~Craig, and C.~Nazaroglu,
+\emph{On the asymptotic behavior for partitions separated by parity},
+Electron. J. Combin. \textbf{32} (2025), no.~1, Paper No.~1.2, 18~pp.
+
+\bibitem{bringmann}
+K.~Bringmann and C.~Jennings-Shaffer,
+\emph{A note on Andrews' partitions with parts separated by parity},
+Ann. Comb. \textbf{23} (2019), no.~3-4, 573--578.
+
+\bibitem{moura2021lean}
+L.~de~Moura and S.~Ullrich,
+\emph{The Lean~4 theorem prover and programming language},
+in \emph{Automated Deduction -- CADE 28}, Lecture Notes in Computer Science, vol.~12699, Springer, 2021, pp.~625--635.
+
+\bibitem{FX}
+Y.~Fan and E.~X.~W. Xia,
+\emph{A combinatorial proof of an inequality on some partitions separated by parity},
+Discrete Math. \textbf{349} (2026), Paper No.~115281.
+
+\bibitem{Fu}
+S.~Fu and D.~Tang,
+\emph{Partitions with parts separated by parity: conjugation, congruences and the mock theta functions},
+Proc. Roy. Soc. Edinburgh Sect. A \textbf{155} (2025), no.~3, 954--974.
+
+\bibitem{KS}
+W.~Keith and B.~E. Sagan,
+\emph{Partitions with parity restrictions: a bijective approach},
+preprint (2026), \href{https://arxiv.org/abs/2607.03293}{arXiv:2607.03293}.
+
+\bibitem{mahanta2023biases}
+P.~J. Mahanta, M.~P. Saikia, and A.~Sarma,
+\emph{Biases in non-unitary partitions},
+Bol. Soc. Mat. Mex. (3) \textbf{32} (2026), no.~1, Paper No.~23, 14~pp.
+
+\bibitem{pak}
+I.~Pak,
+\emph{Partition bijections, a survey},
+Ramanujan J. \textbf{12} (2006), no.~1, 5--75.
+
+\end{thebibliography}
+
+\end{document}
