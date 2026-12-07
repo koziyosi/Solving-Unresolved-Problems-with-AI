@@ -1,0 +1,5 @@
+import ParityBias.Partitions
+import ParityBias.Conjecture10_1
+import ParityBias.Conjecture10_1_Part2
+import ParityBias.Conjecture10_3_1
+import ParityBias.Conjecture10_3_2

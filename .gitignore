@@ -1,0 +1,5 @@
+# Lean 4 / Lake build artifacts
+.lake/
+
+# Third-party reference paper PDF (available at https://arxiv.org/abs/2611.38934)
+arXiv_2611.38934.pdf
